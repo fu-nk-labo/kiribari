@@ -86,7 +86,7 @@ function shortCheckList(ul, p, onPick) {
   const issues = safeZoneIssues(p, measureCtx());
   for (const it of issues) {
     ul.append(h('li', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); if (onPick) onPick(); select(it.id); Player.seek(it.t); } },
-      `${fmtTime(it.t, 1)}「${it.text.slice(0, 16)}${it.text.length > 16 ? '…' : ''}」が${it.side}に ${it.px}px はみ出し（アプリのボタンや説明文に隠れます）`)));
+      `${fmtTime(it.t, 1)}「${it.text.slice(0, 16)}${it.text.length > 16 ? '…' : ''}」が${it.side}に ${it.px}px はみ出し（${it.zones && it.zones.length ? it.zones.map(k => ZONE_KINDS[k].label.split('：')[0]).join('・') : 'アプリのボタンや説明文に隠れます'}）`)));
   }
   return { note, issues };
 }

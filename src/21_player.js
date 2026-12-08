@@ -41,16 +41,21 @@ function drawPreview() {
   }
 }
 /** セーフゾーンの確認枠（プレビューだけ。書き出しには描かない）
- *  赤 = アプリの表示に隠れる所、水色 = テンプレートの境界、緑の破線 = 字幕を置く範囲。はみ出したテロップは赤枠 */
+ *  赤 = アプリの表示に隠れる所（YouTube ショートは理由ごとに色分け）、水色 = テンプレートの境界、緑の破線 = 字幕を置く範囲。はみ出したテロップは赤枠 */
 function drawSafeOverlay(ctx, p, sc, boxes) {
   const a = SAFE_AREAS[p.canvas.safeArea];
   if (!a || !a.shape || !isPortrait916(p)) return;
   const W = p.canvas.width, H = p.canvas.height;
   const poly = pts => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)); ctx.closePath(); };
   ctx.save(); ctx.setTransform(sc, 0, 0, sc, 0, 0);
-  ctx.beginPath(); ctx.rect(0, 0, W, H);
-  a.shape.forEach(([x, y], i) => i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)); ctx.closePath();
-  ctx.fillStyle = 'rgba(255,40,40,0.22)'; ctx.fill('evenodd');
+  if (a.zones) {
+    // 避ける理由ごとに色分け（赤=見切れる・紺=一覧で見切れる・薄緑=ボタン・灰=キャプション）
+    for (const z of a.zones) { ctx.fillStyle = ZONE_KINDS[z.kind].color; ctx.fillRect(z.r[0] * W, z.r[1] * H, (z.r[2] - z.r[0]) * W, (z.r[3] - z.r[1]) * H); }
+  } else {
+    ctx.beginPath(); ctx.rect(0, 0, W, H);
+    a.shape.forEach(([x, y], i) => i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)); ctx.closePath();
+    ctx.fillStyle = 'rgba(255,40,40,0.22)'; ctx.fill('evenodd');
+  }
   poly(a.shape); ctx.lineWidth = 3 / sc; ctx.strokeStyle = 'rgba(60,220,255,0.9)'; ctx.stroke();
   const [rx0, ry0, rx1, ry1] = a.rect;
   ctx.setLineDash([10 / sc, 7 / sc]); ctx.lineWidth = 2 / sc; ctx.strokeStyle = 'rgba(80,255,120,0.9)';

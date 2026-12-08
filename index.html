@@ -167,6 +167,9 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
 @keyframes tin { from { transform: translateY(8px); opacity: 0; } }
 @media (max-width: 1100px) { #work { grid-template-columns: 180px minmax(0, 1fr) 290px; } .acts .sep { display: none; } }
 .warn-list a { color: inherit; text-decoration: underline dotted; }
+.zone-legend { list-style: none; padding: 0; margin: 4px 0 6px; font-size: 12px; line-height: 1.45; }
+.zone-legend li { display: flex; gap: 6px; align-items: flex-start; margin: 3px 0; }
+.zone-legend i { flex: 0 0 12px; height: 12px; margin-top: 2px; border: 1px solid #555; border-radius: 2px; }
 
 </style>
 </head>
@@ -486,7 +489,14 @@ const CANVAS_PRESETS = [
  *  shape … 確認用の枠（テンプレートの境界）
  * tiktok  … 右下はいいね・コメントのボタン列。上の段だけは右へ広い
  * youtube … YouTube ショート。境界は 左48・上373・右880・下1414。その下の帯（〜1553）と右のボタン列（高く評価・コメント…）は避ける
- * both    … 両方に同じ動画を出すときの共通の範囲 */
+ * both    … 両方に同じ動画を出すときの共通の範囲
+ * zones   … 避ける理由ごとの範囲 [左, 上, 右, 下]（1080×1920 の px）。確認用の枠をこの色分けで描く */
+const ZONE_KINDS = {
+  title: { label: 'タイトルセーフの外：動画の再生時に見切れる（左右5%・上下3%前後）', color: 'rgba(200,0,0,0.45)', swatch: '#9a0000' },
+  preview: { label: 'プレビューセーフの外：一覧・ホーム表示のときに見切れる（上下）', color: 'rgba(40,70,130,0.45)', swatch: '#5f7d8f' },
+  ui: { label: 'UI 干渉：右側・下側のボタンや情報と被る', color: 'rgba(150,255,200,0.30)', swatch: '#dbffec' },
+  caption: { label: 'キャプション干渉：プレビュー再生時に白い文字が乗る', color: 'rgba(225,225,225,0.45)', swatch: '#ebebeb' },
+};
 const SAFE_AREAS = {
   tiktok: {
     label: 'TikTok（目安）',
@@ -498,6 +508,12 @@ const SAFE_AREAS = {
     label: 'YouTube ショート（目安）',
     rect: [80 / 1080, 405 / 1920, 848 / 1080, 1382 / 1920],
     shape: [[48, 373], [880, 373], [880, 1414], [48, 1414]].map(([x, y]) => [x / 1080, y / 1920]),
+    zones: [
+      ['title', 0, 0, 1080, 59], ['title', 0, 1845, 1080, 1920], ['title', 0, 59, 48, 1845], ['title', 1033, 59, 1080, 1845],
+      ['preview', 48, 59, 1033, 151], ['preview', 48, 1758, 1033, 1845],
+      ['ui', 48, 151, 1033, 373], ['ui', 880, 373, 1033, 1758], ['ui', 48, 1553, 880, 1758],
+      ['caption', 48, 1414, 880, 1553],
+    ].map(([kind, x0, y0, x1, y1]) => ({ kind, r: [x0 / 1080, y0 / 1920, x1 / 1080, y1 / 1920] })),
   },
   both: {
     label: 'TikTok と YouTube ショートの両方（共通の範囲）',
@@ -2774,9 +2790,18 @@ function cameraBounds(p, cam, b) {
   return { x0, y0, x1, y1 };
 }
 
+/** 範囲 b（px）が重なる「避ける理由」の一覧（理由の分かれていないセーフゾーンでは空） */
+function zonesHit(p, b) {
+  const a = SAFE_AREAS[p.canvas.safeArea], W = p.canvas.width, H = p.canvas.height, out = [];
+  for (const z of (a && a.zones) || []) {
+    if (b.x0 < z.r[2] * W && b.x1 > z.r[0] * W && b.y0 < z.r[3] * H && b.y1 > z.r[1] * H && !out.includes(z.kind)) out.push(z.kind);
+  }
+  return out;
+}
+
 /**
  * セーフゾーンからはみ出すテロップの一覧。ctx は測るための 2D コンテキスト（描いた絵は使いません）
- * 戻り値: [{ id, text, t, px, side }]（px = いちばんはみ出したときの量、side = どちら側か）
+ * 戻り値: [{ id, text, t, px, side, zones }]（px = いちばんはみ出したときの量、side = どちら側か、zones = 重なる理由 ZONE_KINDS のキー）
  */
 function safeZoneIssues(p, ctx) {
   const sr = safeRect(p);
@@ -2796,10 +2821,10 @@ function safeZoneIssues(p, ctx) {
       const c = cameraBounds(p, cam, b);
       const sides = { 左: R.x0 - c.x0, 右: c.x1 - R.x1, 上: R.y0 - c.y0, 下: c.y1 - R.y1 };
       for (const [side, px] of Object.entries(sides)) {
-        if (px > 1 && (!worst || px > worst.px)) worst = { t, px, side };
+        if (px > 1 && (!worst || px > worst.px)) worst = { t, px, side, zones: zonesHit(p, c) };
       }
     }
-    if (worst) issues.push({ id: tl.id, text: tl.text.replace(/\n/g, ' '), t: r3(worst.t), px: Math.round(worst.px), side: worst.side });
+    if (worst) issues.push({ id: tl.id, text: tl.text.replace(/\n/g, ' '), t: r3(worst.t), px: Math.round(worst.px), side: worst.side, zones: worst.zones });
   }
   return issues;
 }
@@ -3191,16 +3216,21 @@ function drawPreview() {
   }
 }
 /** セーフゾーンの確認枠（プレビューだけ。書き出しには描かない）
- *  赤 = アプリの表示に隠れる所、水色 = テンプレートの境界、緑の破線 = 字幕を置く範囲。はみ出したテロップは赤枠 */
+ *  赤 = アプリの表示に隠れる所（YouTube ショートは理由ごとに色分け）、水色 = テンプレートの境界、緑の破線 = 字幕を置く範囲。はみ出したテロップは赤枠 */
 function drawSafeOverlay(ctx, p, sc, boxes) {
   const a = SAFE_AREAS[p.canvas.safeArea];
   if (!a || !a.shape || !isPortrait916(p)) return;
   const W = p.canvas.width, H = p.canvas.height;
   const poly = pts => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)); ctx.closePath(); };
   ctx.save(); ctx.setTransform(sc, 0, 0, sc, 0, 0);
-  ctx.beginPath(); ctx.rect(0, 0, W, H);
-  a.shape.forEach(([x, y], i) => i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)); ctx.closePath();
-  ctx.fillStyle = 'rgba(255,40,40,0.22)'; ctx.fill('evenodd');
+  if (a.zones) {
+    // 避ける理由ごとに色分け（赤=見切れる・紺=一覧で見切れる・薄緑=ボタン・灰=キャプション）
+    for (const z of a.zones) { ctx.fillStyle = ZONE_KINDS[z.kind].color; ctx.fillRect(z.r[0] * W, z.r[1] * H, (z.r[2] - z.r[0]) * W, (z.r[3] - z.r[1]) * H); }
+  } else {
+    ctx.beginPath(); ctx.rect(0, 0, W, H);
+    a.shape.forEach(([x, y], i) => i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)); ctx.closePath();
+    ctx.fillStyle = 'rgba(255,40,40,0.22)'; ctx.fill('evenodd');
+  }
   poly(a.shape); ctx.lineWidth = 3 / sc; ctx.strokeStyle = 'rgba(60,220,255,0.9)'; ctx.stroke();
   const [rx0, ry0, rx1, ry1] = a.rect;
   ctx.setLineDash([10 / sc, 7 / sc]); ctx.lineWidth = 2 / sc; ctx.strokeStyle = 'rgba(80,255,120,0.9)';
@@ -3909,7 +3939,11 @@ function renderSettings(box) {
   box.append(h('h3', {}, 'ショート動画'));
   box.append(row('セーフゾーン', selectBox(opts(SAFE_AREAS), c.safeArea, v => commit(pp => { pp.canvas.safeArea = v; }))));
   if (c.safeArea !== 'none' && !isPortrait916(p)) box.append(h('p', { class: 'muted small' }, 'セーフゾーンは縦 9:16 の画面のときだけ使われます。'));
-  else if (c.safeArea !== 'none') box.append(h('p', { class: 'muted small' }, 'テロップは自動で緑の破線の内側に収まります。プレビューの「▣ 安全枠」で隠れる所を確認できます（書き出しには入りません）。端末やアプリの版で表示は変わるので目安です。'));
+  else if (c.safeArea !== 'none' && SAFE_AREAS[c.safeArea].zones) {
+    const used = [...new Set(SAFE_AREAS[c.safeArea].zones.map(z => z.kind))];
+    box.append(h('ul', { class: 'zone-legend' }, ...used.map(k => h('li', {}, h('i', { style: `background:${ZONE_KINDS[k].swatch}` }), ZONE_KINDS[k].label))));
+  }
+  if (c.safeArea !== 'none' && isPortrait916(p)) box.append(h('p', { class: 'muted small' }, 'テロップは自動で緑の破線の内側に収まります。プレビューの「▣ 安全枠」で隠れる所を確認できます（書き出しには入りません）。端末やアプリの版で表示は変わるので目安です。'));
   const d = projectDuration(p);
   const lim = SHORT_LIMITS.find(x => d <= x.sec);
   box.append(row('長さ', h('span', {}, fmtTime(d, 1)), h('span', { class: 'muted' }, lim ? `（${lim.label}以内）` : '（3分を超えています）')));
@@ -4030,7 +4064,7 @@ function shortCheckList(ul, p, onPick) {
   const issues = safeZoneIssues(p, measureCtx());
   for (const it of issues) {
     ul.append(h('li', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); if (onPick) onPick(); select(it.id); Player.seek(it.t); } },
-      `${fmtTime(it.t, 1)}「${it.text.slice(0, 16)}${it.text.length > 16 ? '…' : ''}」が${it.side}に ${it.px}px はみ出し（アプリのボタンや説明文に隠れます）`)));
+      `${fmtTime(it.t, 1)}「${it.text.slice(0, 16)}${it.text.length > 16 ? '…' : ''}」が${it.side}に ${it.px}px はみ出し（${it.zones && it.zones.length ? it.zones.map(k => ZONE_KINDS[k].label.split('：')[0]).join('・') : 'アプリのボタンや説明文に隠れます'}）`)));
   }
   return { note, issues };
 }

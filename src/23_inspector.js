@@ -259,7 +259,11 @@ function renderSettings(box) {
   box.append(h('h3', {}, 'ショート動画'));
   box.append(row('セーフゾーン', selectBox(opts(SAFE_AREAS), c.safeArea, v => commit(pp => { pp.canvas.safeArea = v; }))));
   if (c.safeArea !== 'none' && !isPortrait916(p)) box.append(h('p', { class: 'muted small' }, 'セーフゾーンは縦 9:16 の画面のときだけ使われます。'));
-  else if (c.safeArea !== 'none') box.append(h('p', { class: 'muted small' }, 'テロップは自動で緑の破線の内側に収まります。プレビューの「▣ 安全枠」で隠れる所を確認できます（書き出しには入りません）。端末やアプリの版で表示は変わるので目安です。'));
+  else if (c.safeArea !== 'none' && SAFE_AREAS[c.safeArea].zones) {
+    const used = [...new Set(SAFE_AREAS[c.safeArea].zones.map(z => z.kind))];
+    box.append(h('ul', { class: 'zone-legend' }, ...used.map(k => h('li', {}, h('i', { style: `background:${ZONE_KINDS[k].swatch}` }), ZONE_KINDS[k].label))));
+  }
+  if (c.safeArea !== 'none' && isPortrait916(p)) box.append(h('p', { class: 'muted small' }, 'テロップは自動で緑の破線の内側に収まります。プレビューの「▣ 安全枠」で隠れる所を確認できます（書き出しには入りません）。端末やアプリの版で表示は変わるので目安です。'));
   const d = projectDuration(p);
   const lim = SHORT_LIMITS.find(x => d <= x.sec);
   box.append(row('長さ', h('span', {}, fmtTime(d, 1)), h('span', { class: 'muted' }, lim ? `（${lim.label}以内）` : '（3分を超えています）')));

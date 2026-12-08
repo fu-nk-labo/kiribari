@@ -11,7 +11,7 @@ const src = files.map(f => fs.readFileSync(path.join(root, 'src', f), 'utf8')).j
 const names = ['parseTime', 'fmtTime', 'newProject', 'normalizeProject', 'projectDuration', 'clipAtTime', 'layoutClips', 'STYLE_PRESETS', 'getStyle',
   'normalizeTelop', 'resolveTelop', 'EFFECTS', 'normalizeEffect', 'beatTimes', 'detectBeats', 'quantizeTelops', 'parseSubtitles', 'toSrt',
   'buildAiPrompt', 'extractAiJson', 'applyAiReply', 'Mp4Muxer', 'cameraAt', 'nextId', 'ANIMATIONS', 'LOOPS', 'SHAPES', 'DECOS',
-  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds', 'SAFE_AREAS'];
+  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds', 'SAFE_AREAS', 'ZONE_KINDS', 'zonesHit'];
 const K = new Function(src + '\nreturn {' + names.join(',') + '};')();
 
 let n = 0;
@@ -202,6 +202,15 @@ test('テロップは動き・手ブレ込みでセーフゾーンに収まる',
   const A = K.SAFE_AREAS, inside = (a, b) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3];
   assert.ok(inside(A.both.rect, A.tiktok.rect) && inside(A.both.rect, A.youtube.rect));
   assert.deepStrictEqual(A.youtube.rect.map((v, i) => Math.round(v * (i % 2 ? 1920 : 1080))), [80, 405, 848, 1382]);
+  // YouTube ショートの色分け: 理由ごとの範囲は重ならず、残り（白い所）がちょうど枠の中
+  const area = r => (r[2] - r[0]) * 1080 * (r[3] - r[1]) * 1920;
+  const zs = A.youtube.zones;
+  assert.ok(zs.every(z => z.kind in K.ZONE_KINDS));
+  const sh = A.youtube.shape;
+  assert.ok(Math.abs(zs.reduce((a, z) => a + area(z.r), 0) + area([sh[0][0], sh[0][1], sh[2][0], sh[2][1]]) - 1080 * 1920) < 1);
+  p.canvas.safeArea = 'youtube';
+  assert.deepStrictEqual(K.zonesHit(p, { x0: 300, y0: 1450, x1: 950, y1: 1500 }), ['ui', 'caption']);
+  assert.deepStrictEqual(K.zonesHit(p, { x0: 100, y0: 500, x1: 800, y1: 900 }), []);
   // はみ出しの判定そのもの（カメラの動きを足した外接範囲）
   const c = K.cameraBounds(p, { dx: 10, dy: 0, rot: 0, scale: 2 }, { x0: 540, y0: 960, x1: 640, y1: 1060 });
   assert.deepStrictEqual([c.x0, c.y0, c.x1, c.y1], [550, 960, 750, 1160]);

@@ -28,9 +28,18 @@ function cameraBounds(p, cam, b) {
   return { x0, y0, x1, y1 };
 }
 
+/** 範囲 b（px）が重なる「避ける理由」の一覧（理由の分かれていないセーフゾーンでは空） */
+function zonesHit(p, b) {
+  const a = SAFE_AREAS[p.canvas.safeArea], W = p.canvas.width, H = p.canvas.height, out = [];
+  for (const z of (a && a.zones) || []) {
+    if (b.x0 < z.r[2] * W && b.x1 > z.r[0] * W && b.y0 < z.r[3] * H && b.y1 > z.r[1] * H && !out.includes(z.kind)) out.push(z.kind);
+  }
+  return out;
+}
+
 /**
  * セーフゾーンからはみ出すテロップの一覧。ctx は測るための 2D コンテキスト（描いた絵は使いません）
- * 戻り値: [{ id, text, t, px, side }]（px = いちばんはみ出したときの量、side = どちら側か）
+ * 戻り値: [{ id, text, t, px, side, zones }]（px = いちばんはみ出したときの量、side = どちら側か、zones = 重なる理由 ZONE_KINDS のキー）
  */
 function safeZoneIssues(p, ctx) {
   const sr = safeRect(p);
@@ -50,10 +59,10 @@ function safeZoneIssues(p, ctx) {
       const c = cameraBounds(p, cam, b);
       const sides = { 左: R.x0 - c.x0, 右: c.x1 - R.x1, 上: R.y0 - c.y0, 下: c.y1 - R.y1 };
       for (const [side, px] of Object.entries(sides)) {
-        if (px > 1 && (!worst || px > worst.px)) worst = { t, px, side };
+        if (px > 1 && (!worst || px > worst.px)) worst = { t, px, side, zones: zonesHit(p, c) };
       }
     }
-    if (worst) issues.push({ id: tl.id, text: tl.text.replace(/\n/g, ' '), t: r3(worst.t), px: Math.round(worst.px), side: worst.side });
+    if (worst) issues.push({ id: tl.id, text: tl.text.replace(/\n/g, ' '), t: r3(worst.t), px: Math.round(worst.px), side: worst.side, zones: worst.zones });
   }
   return issues;
 }
