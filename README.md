@@ -70,7 +70,22 @@ YouTube ショートの「▣ 安全枠」は、避ける理由ごとに色分�
 2. 「文章をコピー」を押し、ChatGPT・Claude などのチャットに貼ります。この文章には、動画の長さ・素材のファイル名・映像の並び・BGM の拍の時刻・使えるスタイルとエフェクトの一覧・依頼文が入ります（映像や音声そのものは入りません）。
 3. AI の返事（```json のブロック）をまるごと②の欄に貼って「読み込む」。おかしな値は自動で直し、直した内容は一覧に出ます。
 
-AI が書く JSON の形は [docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md) にあります。Claude Code などのコーディングエージェントに、保存したプロジェクト（`.kiribari.json`）を直接書き換えさせることもできます（[AGENTS.md](AGENTS.md)）。
+AI が書く JSON の形は [docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md) にあります。Claude Code などのコーディングエージェントに、保存したプロジェクト（`.kiribari.json`）を直接書き換えさせることもできます（[AGENTS.md](AGENTS.md)）。手本は [docs/example.kiribari.json](docs/example.kiribari.json) です。
+
+### AI エージェントに自分で確かめさせる（確認コマンド）
+
+プロジェクトの JSON を書いた AI（や人）が、ブラウザを開かずに確かめて直せるコマンドです。Node.js だけで動き、通信はしません。
+
+```sh
+node tools/kiribari.js check   動画.kiribari.json   # 問題の一覧。エラー・注意があれば終了コード 1（--json で機械向け）
+node tools/kiribari.js summary 動画.kiribari.json   # 長さ・素材・テロップとエフェクトの時間割・BGM の拍
+node tools/kiribari.js apply   動画.kiribari.json 返事.txt --write   # AI の返事を取り込む（--add で今のものに足す）
+node tools/kiribari.js fix     動画.kiribari.json --write            # おかしな値を正しい形に直す
+node tools/kiribari.js styles                       # 使えるスタイル名
+node tools/kiribari.js prompt  動画.kiribari.json "依頼文"   # AI に渡す文章
+```
+
+`check` が見るもの：動画の長さより後のテロップ・エフェクト（エラー）、読み切れない速さ（1秒に8文字を超える）、3行以上の長い文、テロップどうしの重なり、画面の外に切れる文字、動画の終わりを過ぎるもの（注意）、デッドゾーンにかかる所（目安。終了コードには影響しません）。
 
 ## 動作環境
 

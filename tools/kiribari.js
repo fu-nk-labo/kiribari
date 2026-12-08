@@ -135,7 +135,7 @@ function checkProject(K, p, loadWarnings) {
       const A = ba.vis || ba, B = bb.vis || bb;
       const ix = Math.min(A.x1, B.x1) - Math.max(A.x0, B.x0), iy = Math.min(A.y1, B.y1) - Math.max(A.y0, B.y0);
       const small = Math.min((A.x1 - A.x0) * (A.y1 - A.y0), (B.x1 - B.x0) * (B.y1 - B.y0));
-      if (ix > 0 && iy > 0 && ix * iy > 0.15 * small) {
+      if (ix > 0 && iy > 0 && ix * iy > 0.05 * small) {
         add('warn', 'overlap', `${K.fmtTime(t, 1)} ${a.id}「${short(a.text, 10)}」と ${b.id}「${short(b.text, 10)}」が重なっています（どちらかの position か時間を変える）`, b.id, t);
       }
     }

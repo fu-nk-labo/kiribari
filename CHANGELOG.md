@@ -3,6 +3,7 @@
 ## 次の版
 
 - 確認コマンド `node tools/kiribari.js`（check / summary / fix / apply / styles / prompt）。AI エージェントがプロジェクト JSON を書いたあと、読む速さ・行数・重なり・画面の外・動画の長さを自分で確かめて直せる。通信なし・追加の部品なし
+- 手本のプロジェクト docs/example.kiribari.json（CI で check を通るか確かめる）。README に確認コマンドの使い方
 
 ## v0.5.0（2026-12-08）
 

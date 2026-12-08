@@ -20,5 +20,5 @@ jobs:
         run: python3 tools/check_build.py
       - name: Unit tests
         run: node tools/test_core.js
-      - name: CLI help
-        run: node tools/kiribari.js help
+      - name: Example project passes the check command
+        run: node tools/kiribari.js check docs/example.kiribari.json

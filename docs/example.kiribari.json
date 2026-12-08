@@ -1,0 +1,28 @@
+{
+ "format": "kiribari-project",
+ "version": 1,
+ "title": "例：カレーを作るショート",
+ "canvas": { "width": 1080, "height": 1920, "fps": 30, "background": "#000000", "safeArea": "natural" },
+ "media": [
+  { "id": "m1", "name": "curry.mp4", "size": 0, "kind": "video", "duration": 15, "width": 1080, "height": 1920 },
+  { "id": "m2", "name": "bgm.mp3", "size": 0, "kind": "audio", "duration": 60, "beats": { "bpm": 120, "offset": 0.1 } }
+ ],
+ "clips": [{ "id": "c1", "media": "m1", "in": 0, "out": 15 }],
+ "audio": [{ "id": "a1", "media": "m2", "start": 0, "in": 0, "out": 15, "volume": 0.4 }],
+ "telops": [
+  { "start": 0.1, "end": 2.1, "text": "家にある物だけで\n本格カレー", "style": "hook", "position": "upper" },
+  { "start": 2.1, "end": 4.6, "text": "まずは玉ねぎを\nあめ色になるまで", "style": "short" },
+  { "start": 4.6, "end": 6.1, "text": "ここが大事！", "style": "word-pop", "position": "center" },
+  { "start": 6.1, "end": 8.6, "text": "隠し味は\nインスタントコーヒー", "style": "karaoke" },
+  { "start": 8.6, "end": 10.1, "text": "え、\nコーヒー？", "style": "tate-bubble", "position": "right" },
+  { "start": 10.1, "end": 12.6, "text": "苦みでコクが出ます", "style": "short" },
+  { "start": 12.6, "end": 15, "text": "完成！", "style": "kaan", "position": "center" },
+  { "start": 0, "end": 15, "text": "15分カレー", "style": "header-title" }
+ ],
+ "effects": [
+  { "type": "punch", "start": 4.6, "end": 5.0 },
+  { "type": "impact", "start": 12.6, "end": 13.2 },
+  { "type": "sparkle", "start": 12.6, "end": 15, "strength": 0.7 }
+ ],
+ "styles": {}
+}
