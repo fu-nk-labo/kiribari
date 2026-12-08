@@ -1,0 +1,161 @@
+// 画面を使わない部分（データの形・AI の返事の読み込み・字幕・拍の検出・MP4 の組み立て）のテスト
+// 使い方: node tools/test_core.js
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+
+const root = path.join(__dirname, '..');
+const files = fs.readdirSync(path.join(root, 'src')).filter(f => /^(0\d|12)_.*\.js$/.test(f)).sort();
+const src = files.map(f => fs.readFileSync(path.join(root, 'src', f), 'utf8')).join('\n');
+const names = ['parseTime', 'fmtTime', 'newProject', 'normalizeProject', 'projectDuration', 'clipAtTime', 'layoutClips', 'STYLE_PRESETS', 'getStyle',
+  'normalizeTelop', 'resolveTelop', 'EFFECTS', 'normalizeEffect', 'beatTimes', 'detectBeats', 'quantizeTelops', 'parseSubtitles', 'toSrt',
+  'buildAiPrompt', 'extractAiJson', 'applyAiReply', 'Mp4Muxer', 'cameraAt', 'nextId', 'ANIMATIONS', 'LOOPS', 'SHAPES', 'DECOS'];
+const K = new Function(src + '\nreturn {' + names.join(',') + '};')();
+
+let n = 0;
+const test = (name, fn) => { try { fn(); n++; } catch (e) { console.error('✗ ' + name); throw e; } };
+
+test('時間の読み書き', () => {
+  assert.strictEqual(K.parseTime('1:23.5'), 83.5);
+  assert.strictEqual(K.parseTime('00:01:02,250'), 62.25);
+  assert.strictEqual(K.parseTime('12.5s'), 12.5);
+  assert.ok(isNaN(K.parseTime('abc')));
+  assert.strictEqual(K.fmtTime(83.456), '1:23.46');
+  assert.strictEqual(K.fmtTime(3725), '1:02:05.00');
+});
+
+test('スタイルは50種以上あり、すべて正しい値', () => {
+  const keys = Object.keys(K.STYLE_PRESETS);
+  assert.ok(keys.length >= 50, 'スタイルの数: ' + keys.length);
+  for (const k of keys) {
+    const st = K.getStyle(K.newProject(), k);
+    assert.ok(st.label, k + ' に label がない');
+    assert.ok(st.shape in K.SHAPES, k + ' shape');
+    assert.ok(st.deco in K.DECOS, k + ' deco');
+    assert.ok(st.animIn in K.ANIMATIONS && st.animOut in K.ANIMATIONS, k + ' anim');
+    assert.ok(st.loop in K.LOOPS, k + ' loop');
+  }
+});
+
+const sampleProject = () => ({
+  format: 'kiribari-project', title: 'テスト', canvas: { width: 1921, height: 1080, fps: 30 },
+  media: [{ id: 'm1', name: 'a.mp4', size: 10, kind: 'video', duration: 10 }, { id: 'm2', name: 'bgm.mp3', size: 5, kind: 'audio', duration: 60, beats: { bpm: 120, offset: 0.1 } }],
+  clips: [{ id: 'c1', media: 'm1', in: 2, out: 6 }, { id: 'c2', media: 'm1', in: 0, out: 3 }, { id: 'cx', media: 'nope', in: 0, out: 1 }],
+  audio: [{ id: 'a1', media: 'm2', start: 0, in: 0, out: 60, volume: 0.5 }],
+  telops: [{ start: 1, end: 2, text: 'こんにちは', style: 'yellow' }, { start: 3, end: 1, text: 'x', style: 'ない' }, { start: 'abc', text: 'y' }],
+  effects: [{ type: 'shake', start: 0, end: 2 }, { type: 'mosaic', start: 1, end: 2, x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, { type: 'nope', start: 0, end: 1 }],
+});
+
+test('プロジェクトの読み込みと修正', () => {
+  const { project: p, warnings } = K.normalizeProject(sampleProject());
+  assert.strictEqual(p.canvas.width, 1922, '幅は偶数に');
+  assert.strictEqual(p.clips.length, 2);
+  assert.strictEqual(K.projectDuration(p), 7);
+  assert.strictEqual(K.clipAtTime(p, 4.5).clip.id, 'c2');
+  assert.strictEqual(p.telops.length, 2);
+  assert.strictEqual(p.telops[1].style, 'default');
+  assert.strictEqual(p.telops[1].end, 5, 'end < start は2秒に');
+  assert.strictEqual(p.effects.length, 2);
+  assert.ok(p.effects[1].w === 0.2);
+  assert.ok(warnings.length >= 4);
+  assert.ok(new Set([...p.telops, ...p.effects, ...p.clips].map(x => x.id)).size === 6, 'id は重ならない');
+});
+
+test('拍の時刻と、テロップの拍合わせ', () => {
+  const { project: p } = K.normalizeProject(sampleProject());
+  const bt = K.beatTimes(p);
+  assert.strictEqual(bt.beats[0], 0.1);
+  assert.strictEqual(bt.offbeats[0], 0.35);
+  p.telops = [{ id: 't1', start: 1.0, end: 2.0, text: 'a', style: 'default' }];
+  K.quantizeTelops(p, 'offbeat');
+  assert.strictEqual(p.telops[0].start, 0.85);
+  assert.strictEqual(p.telops[0].end, 1.85);
+});
+
+test('拍の検出（120 BPM のクリック音）', () => {
+  const sr = 22050, secs = 12, bpm = 120, off = 0.3;
+  const data = new Float32Array(sr * secs);
+  for (let b = off; b < secs; b += 60 / bpm) {
+    const i0 = Math.round(b * sr);
+    for (let i = 0; i < 800 && i0 + i < data.length; i++) data[i0 + i] += Math.sin(i * 2 * Math.PI * 60 / sr) * Math.exp(-i / 200) + (Math.random() - 0.5) * 0.3 * Math.exp(-i / 60);
+  }
+  const buf = { sampleRate: sr, length: data.length, numberOfChannels: 1, getChannelData: () => data };
+  const r = K.detectBeats(buf);
+  assert.ok(Math.abs(r.bpm - 120) < 1.5, 'BPM ' + r.bpm);
+  const per = 60 / r.bpm;
+  const ph = ((r.offset - off) % per + per) % per;
+  assert.ok(Math.min(ph, per - ph) < 0.04, '拍の位置 ' + r.offset);
+});
+
+test('AI の返事を読む', () => {
+  const { project: p } = K.normalizeProject(sampleProject());
+  const reply = 'はい、こちらです！\n```json\n{"telops":[{"start":0.5,"end":2,"text":"やあ\\nどうも","style":"kaan","animIn":"impact"},{"start":6.5,"end":9,"text":"はみ出し"},{"start":8,"end":9,"text":"外"}],\n"effects":[{"type":"pulse","start":0,"end":7,"sync":"offbeat"}],\n"styles":{"mine":{"base":"yellow","color":"#ff0000","shape":"bubble"}},}\n```';
+  const data = K.extractAiJson(reply);
+  const r = K.applyAiReply(p, data, 'replace');
+  assert.strictEqual(r.telops, 2);
+  assert.strictEqual(r.effects, 1);
+  assert.strictEqual(r.project.telops[0].text, 'やあ\nどうも');
+  assert.strictEqual(r.project.telops[1].end, 7, '動画の長さで切る');
+  assert.strictEqual(r.project.effects[0].sync, 'offbeat');
+  assert.strictEqual(K.getStyle(r.project, 'mine').color, '#ff0000');
+  assert.strictEqual(K.getStyle(r.project, 'mine').size, 72, 'base の値を受け継ぐ');
+  assert.strictEqual(p.telops.length, 2, '元のプロジェクトは変わらない');
+  const add = K.applyAiReply(r.project, { telops: [{ start: 1, end: 2, text: '追加' }] }, 'add');
+  assert.strictEqual(add.project.telops.length, 3);
+  assert.throws(() => K.extractAiJson('JSON はありません'));
+  assert.strictEqual(K.extractAiJson('1\n00:00:01,000 --> 00:00:02,500\nこんにちは\n').telops[0].end, 2.5);
+});
+
+test('AI 向けの文章にスタイル・拍・エフェクトが入る', () => {
+  const { project: p } = K.normalizeProject(sampleProject());
+  const txt = K.buildAiPrompt(p, '要点を強調して', { mode: 'replace', includeCurrent: true });
+  for (const s of ['"kaan"', '"bubble"', '裏拍の時刻', '"sparkle"', '要点を強調して', '7.00 秒']) assert.ok(txt.includes(s), s + ' がない');
+});
+
+test('字幕ファイル', () => {
+  const srt = '1\n00:00:01,000 --> 00:00:02,000\nひとつめ\n\n2\n00:00:03,500 --> 00:00:05,000\n<i>ふたつ</i>め\n2行目\n';
+  const s = K.parseSubtitles(srt);
+  assert.strictEqual(s.length, 2);
+  assert.strictEqual(s[1].text, 'ふたつめ\n2行目');
+  assert.ok(K.toSrt([{ start: 1, end: 2, text: 'a' }]).includes('00:00:01,000 --> 00:00:02,000'));
+  const vtt = 'WEBVTT\n\n00:01.000 --> 00:02.000\nvtt です\n';
+  assert.strictEqual(K.parseSubtitles(vtt)[0].text, 'vtt です');
+});
+
+test('カメラの動き（手ブレ・衝撃）は決まった値', () => {
+  const { project: p } = K.normalizeProject(sampleProject());
+  const a = K.cameraAt(p, 0.5), b = K.cameraAt(p, 0.5);
+  assert.deepStrictEqual(a, b);
+  assert.ok(a.dx !== 0 || a.dy !== 0);
+});
+
+test('MP4 の組み立て（箱の構造）', () => {
+  const chunk = (bytes, ts, key) => ({ byteLength: bytes.length, timestamp: ts, duration: 33333, type: key ? 'key' : 'delta', copyTo: d => d.set(bytes) });
+  const mux = new K.Mp4Muxer({ video: { width: 320, height: 240 }, audio: { codec: 'aac', sampleRate: 48000, channels: 2, bitrate: 128000 } });
+  mux.addVideoChunk(chunk(new Uint8Array([1, 2, 3]), 0, true), { decoderConfig: { description: new Uint8Array([1, 0x64, 0, 0x1f, 0xff]) } });
+  mux.addVideoChunk(chunk(new Uint8Array([4, 5]), 33333, false));
+  mux.addAudioChunk(chunk(new Uint8Array([9, 9]), 0, true), { decoderConfig: { description: new Uint8Array([0x11, 0x90]) } });
+  const blob = mux.finalize();
+  assert.strictEqual(blob.type, 'video/mp4');
+  return blob.arrayBuffer().then(ab => {
+    const b = new Uint8Array(ab), dv = new DataView(ab);
+    const top = [];
+    for (let o = 0; o < b.length;) {
+      let size = dv.getUint32(o); const type = String.fromCharCode(...b.slice(o + 4, o + 8));
+      if (size === 1) size = Number(dv.getBigUint64(o + 8));
+      top.push(type); o += size;
+      assert.ok(size >= 8);
+    }
+    assert.deepStrictEqual(top, ['ftyp', 'moov', 'mdat']);
+    const s = Buffer.from(b).toString('latin1');
+    for (const t of ['mvhd', 'trak', 'avc1', 'avcC', 'mp4a', 'esds', 'stss', 'co64']) assert.ok(s.includes(t), t);
+    // 最初のサンプル（時刻 0 の映像）が mdat の先頭にある
+    const co = s.indexOf('co64');
+    const first = Number(dv.getBigUint64(co + 12));
+    assert.deepStrictEqual([...b.slice(first, first + 3)], [1, 2, 3]);
+    console.log(`OK ${n} 件のテスト（+MP4）`);
+  });
+});
+
+process.on('unhandledRejection', e => { console.error(e); process.exit(1); });

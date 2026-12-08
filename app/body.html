@@ -1,0 +1,167 @@
+<header id="top">
+  <div class="brand"><b>KIRIBARI</b><span class="jp">切り貼り</span><span class="ver">v@VERSION@</span></div>
+  <input id="projTitle" class="title-input" spellcheck="false" title="プロジェクト名">
+  <div class="acts">
+    <button id="bNew" title="新しいプロジェクト">新規</button>
+    <button id="bOpen" title="プロジェクト（.json）を開く">開く</button>
+    <button id="bSave" title="プロジェクトを .json で保存（Ctrl+S）">保存</button>
+    <span class="sep"></span>
+    <button id="bUndo" title="元に戻す（Ctrl+Z）">↶</button>
+    <button id="bRedo" title="やり直す（Ctrl+Y）">↷</button>
+    <span class="sep"></span>
+    <button id="bAi" class="accent" title="ChatGPT や Claude にテロップと演出を作ってもらう">✦ AIでテロップ</button>
+    <button id="bExport" class="primary">MP4 書き出し</button>
+    <button id="bHelp" title="使い方">？</button>
+  </div>
+</header>
+
+<main id="work">
+  <section id="bin" class="panel">
+    <div class="panel-head">
+      <h2>素材</h2>
+      <button id="bAddMedia" class="small">＋ 追加</button>
+    </div>
+    <label class="check"><input type="checkbox" id="cAutoPlace" checked> 読み込んだらタイムラインに並べる</label>
+    <div id="mediaList"></div>
+    <p class="hint">動画・音声・画像・字幕（.srt）・プロジェクト（.json）を<br>ここか画面にドラッグ＆ドロップ</p>
+  </section>
+
+  <section id="stage">
+    <div id="canvasWrap"><canvas id="view"></canvas><div id="dropCover">ここにドロップして読み込み</div></div>
+    <div id="transport">
+      <button id="bHome" title="先頭へ（Home）">⏮</button>
+      <button id="bPrev" title="1コマ戻る（←）">◀</button>
+      <button id="bPlay" class="play" title="再生 / 停止（Space）">▶</button>
+      <button id="bNext" title="1コマ進む（→）">▶|</button>
+      <span id="tc">0:00.00 / 0:00.00</span>
+      <span class="grow"></span>
+      <button id="bSplit" title="再生位置で分割（S）">✂ 分割</button>
+      <button id="bAddTelop" title="再生位置にテロップを追加（T）">＋ テロップ</button>
+      <select id="selAddEffect" title="再生位置にエフェクトを追加"></select>
+    </div>
+  </section>
+
+  <section id="inspector" class="panel"></section>
+</main>
+
+<section id="timeline">
+  <div id="tlHead">
+    <span class="tl-title">タイムライン</span>
+    <button id="bZoomOut" class="small" title="縮小">－</button>
+    <button id="bZoomIn" class="small" title="拡大">＋</button>
+    <button id="bZoomFit" class="small" title="全体を表示">全体</button>
+    <label class="inline">吸着
+      <select id="selSnap">
+        <option value="edges">端と再生位置</option>
+        <option value="beat">＋ 表拍</option>
+        <option value="offbeat">＋ 裏拍</option>
+        <option value="both">＋ 表拍・裏拍</option>
+        <option value="off">しない</option>
+      </select>
+    </label>
+    <span id="bpmInfo" class="muted"></span>
+    <span class="grow"></span>
+    <span class="muted">ドラッグで移動・端で長さ／空きをダブルクリックで追加／Shift で吸着なし</span>
+  </div>
+  <div id="tlBody">
+    <div id="tlLabels">
+      <div class="lbl ruler-lbl"></div>
+      <div class="lbl" id="lblTelop">テロップ</div>
+      <div class="lbl" id="lblEffect">エフェクト</div>
+      <div class="lbl" id="lblVideo">映像</div>
+      <div class="lbl" id="lblAudio">音声</div>
+    </div>
+    <div id="tlScroll">
+      <div id="tlInner">
+        <div id="ruler"></div>
+        <div id="laneTelop" class="lane" data-lane="telop"></div>
+        <div id="laneEffect" class="lane" data-lane="effect"></div>
+        <div id="laneVideo" class="lane" data-lane="video"></div>
+        <div id="laneAudio" class="lane" data-lane="audio"></div>
+        <div id="playhead"><i></i></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<input type="file" id="fMedia" hidden multiple accept="video/*,audio/*,image/*,.srt,.vtt,.json,.mkv,.mov">
+<input type="file" id="fProject" hidden accept=".json,application/json">
+<input type="file" id="fRelink" hidden>
+<input type="file" id="fSubs" hidden accept=".srt,.vtt,.txt">
+<div id="toasts"></div>
+
+<dialog id="dlgAi">
+  <form method="dialog" class="dlg">
+    <h2>✦ AI でテロップと演出を作る</h2>
+    <p class="muted">KIRIBARI は AI と通信しません。下の文章をコピーして ChatGPT・Claude・Gemini などに貼り、返ってきた答えを②に貼ってください。動画の中身は送られず、長さ・素材名・拍の時刻・依頼文だけが文章に入ります。</p>
+    <div class="ai-grid">
+      <div>
+        <h3>① 依頼を書いてコピー</h3>
+        <textarea id="aiRequest" rows="8" placeholder="例）&#10;・下の文字起こしをテロップにして。大事な言葉は黄色で、ツッコミは吹き出しで&#10;・BGM の裏拍に合わせて、要点を1つずつ出して&#10;・オチの所に「カーン！」と衝撃の演出&#10;&#10;（ここに台本・文字起こし・SRT を貼ってもOK）"></textarea>
+        <div class="row-btns">
+          <label class="check"><input type="radio" name="aiMode" value="replace" checked> 今のテロップを置き換える</label>
+          <label class="check"><input type="radio" name="aiMode" value="add"> 追加する</label>
+          <label class="check"><input type="checkbox" id="aiIncludeCurrent" checked> 今のテロップも渡す</label>
+        </div>
+        <div class="row-btns">
+          <button type="button" id="bAiCopy" class="primary">文章をコピー</button>
+          <button type="button" id="bAiShow" class="small">中身を見る</button>
+        </div>
+        <textarea id="aiPrompt" rows="8" readonly hidden></textarea>
+      </div>
+      <div>
+        <h3>② AI の返事を貼って読み込む</h3>
+        <textarea id="aiReply" rows="12" placeholder='```json&#10;{"telops": [ ... ], "effects": [ ... ]}&#10;```&#10;（返事をまるごと貼ってOK。SRT でも読めます）'></textarea>
+        <div class="row-btns"><button type="button" id="bAiApply" class="accent">読み込む</button><span id="aiResult" class="muted"></span></div>
+        <ul id="aiWarnings" class="warn-list"></ul>
+      </div>
+    </div>
+    <div class="dlg-foot"><button value="close">閉じる</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgExport">
+  <form method="dialog" class="dlg narrow">
+    <h2>MP4 書き出し</h2>
+    <p id="exInfo"></p>
+    <label class="row"><span class="lab">画質</span>
+      <select id="exQuality"><option value="light">軽め</option><option value="normal" selected>標準</option><option value="high">高画質</option></select></label>
+    <label class="row"><span class="lab">ファイル名</span><input id="exName" type="text"></label>
+    <div id="exProgress" hidden><progress id="exBar" max="1" value="0"></progress><p id="exText" class="muted"></p></div>
+    <p id="exError" class="error"></p>
+    <p class="muted">すべてこのブラウザの中で処理します。書き出し中はこのタブを開いたままにしてください。</p>
+    <div class="dlg-foot">
+      <button type="button" id="bExStart" class="primary">書き出す</button>
+      <button type="button" id="bExCancel">閉じる</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgHelp">
+  <form method="dialog" class="dlg">
+    <h2>使い方</h2>
+    <div class="help">
+      <h3>基本の流れ</h3>
+      <ol>
+        <li>動画・画像・BGM を左の「素材」かこの画面にドラッグ＆ドロップ（自動でタイムラインに並びます）。</li>
+        <li>映像クリップの端をドラッグして長さを調整、真ん中をドラッグして順番を入れ替え。再生位置で <kbd>S</kbd> を押すと分割。</li>
+        <li><kbd>T</kbd> でテロップを追加。右のパネルで文字を入れ、約60種のスタイル（吹き出し・炎・キラキラ・ネオン…）から選ぶ。プレビューのテロップはドラッグで動かせます。</li>
+        <li>上の「エフェクト」から手ブレ・衝撃（カーン）・ブラー・モザイク・キラキラ・炎・集中線などを追加。モザイク/ブラーはプレビューをドラッグして範囲を指定。</li>
+        <li>BGM を入れると拍（BPM）を自動で検出。吸着を「裏拍」にすると、テロップを裏拍にピタッと置けます。</li>
+        <li>「✦ AIでテロップ」で、文字起こしや台本からテロップと演出を AI に作らせて読み込めます。</li>
+        <li>「MP4 書き出し」で完成。プロジェクトは自動でこのブラウザに保存されます（「保存」で .json にも）。</li>
+      </ol>
+      <h3>キー操作</h3>
+      <table>
+        <tr><td><kbd>Space</kbd></td><td>再生 / 停止</td><td><kbd>S</kbd></td><td>再生位置で分割</td></tr>
+        <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>1コマ移動（Shift で1秒）</td><td><kbd>T</kbd></td><td>テロップ追加</td></tr>
+        <tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>先頭 / 最後</td><td><kbd>Delete</kbd></td><td>選んだものを削除</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>元に戻す / やり直す</td><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>複製</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>プロジェクトを保存</td><td><kbd>Esc</kbd></td><td>選択を外す</td></tr>
+      </table>
+      <h3>プライバシー</h3>
+      <p>素材・プロジェクトはこのブラウザの中だけで処理・保存され、どこにも送信されません。</p>
+    </div>
+    <div class="dlg-foot"><button value="close">閉じる</button></div>
+  </form>
+</dialog>

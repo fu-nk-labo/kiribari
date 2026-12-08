@@ -1,0 +1,448 @@
+/* 04_telop.js — テロップを1枚描く（文字・フチ・発光・立体・吹き出しの形・飾り・アニメーション） */
+
+const NO_LINE_START = '、。，．,.!?！？）」』】〉》〕ーぁぃぅぇぉっゃゅょァィゥェォッャュョ…';
+
+/** 幅 maxW に収まるように折り返す。日本語は1文字単位、英語はなるべく空白で */
+function wrapText(ctx, text, maxW) {
+  const out = [];
+  for (const raw of String(text).split(/\r?\n/)) {
+    if (ctx.measureText(raw).width <= maxW) { out.push(raw); continue; }
+    let line = '';
+    for (const ch of Array.from(raw)) {
+      const test = line + ch;
+      if (line && ctx.measureText(test).width > maxW && !NO_LINE_START.includes(ch)) {
+        const sp = line.lastIndexOf(' ');
+        if (sp > 0 && /[A-Za-z0-9]/.test(ch)) { out.push(line.slice(0, sp)); line = line.slice(sp + 1) + ch; }
+        else { out.push(line); line = ch; }
+      } else line = test;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/** テロップの時刻 t での動きの状態 */
+function telopMotion(telop, st, t) {
+  const s = { alpha: 1, scale: 1, sx: 1, sy: 1, dx: 0, dy: 0, dxPx: 0, dyPx: 0, rot: 0, reveal: 1, wipe: 1, blur: 0, shake: 0, hue: null, flow: null };
+  const len = telop.end - telop.start;
+  const lt = t - telop.start;
+  const aIn = ANIMATIONS[st.animIn] || ANIMATIONS.none;
+  const aOut = ANIMATIONS[st.animOut] || ANIMATIONS.none;
+  const base = isNum(telop.animDuration) ? telop.animDuration : 0.35;
+  const dIn = Math.min(aIn.slow ? Math.max(base, Math.min(len * 0.6, Array.from(telop.text).length * 0.06)) : base, len / 2);
+  const dOut = Math.min(base, len / 2);
+  if (dIn > 0 && lt < dIn) aIn.apply(s, clamp(lt / dIn, 0, 1));
+  if (dOut > 0 && len - lt < dOut) aOut.apply(s, clamp((len - lt) / dOut, 0, 1));
+  const seed = strSeed(telop.id || telop.text);
+  (LOOPS[st.loop] || LOOPS.none).apply(s, lt, seed % 1000, len);
+  if (s.shake > 0) { s.dxPx += noise1(lt * 40, seed) * 22 * s.shake; s.dyPx += noise1(lt * 40, seed + 5) * 22 * s.shake; }
+  return s;
+}
+
+function textFill(ctx, st, s, x0, y0, w, h) {
+  if (s.hue != null) {
+    const g = ctx.createLinearGradient(x0, 0, x0 + w, 0);
+    for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, `hsl(${(s.hue + i * 60) % 360},100%,60%)`);
+    return g;
+  }
+  if (st.gradient && st.gradient.length >= 2) {
+    const g = ctx.createLinearGradient(0, y0, 0, y0 + h);
+    st.gradient.forEach((c, i) => g.addColorStop(i / (st.gradient.length - 1), c));
+    return g;
+  }
+  return st.color;
+}
+
+/**
+ * テロップを描く。ctx はプロジェクトの座標（幅 W × 高さ H）で描ける状態にしておく。
+ * 戻り値: 描いた範囲（エディタで選択枠を出すため）
+ */
+function drawTelop(ctx, p, telop, t, kOverride) {
+  const W = p.canvas.width, H = p.canvas.height, k = kOverride || Math.min(W, H) / 1080;
+  const st = resolveTelop(p, telop);
+  const s = telopMotion(telop, st, t);
+  if (s.alpha <= 0.003) return null;
+
+  const size = st.size * k;
+  ctx.save();
+  ctx.font = `${st.italic ? 'italic ' : ''}${st.weight} ${size}px ${st.font}`;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = (st.letterSpacing * k) + 'px';
+  ctx.textBaseline = 'middle';
+  const pad = st.shape === 'none' ? 0 : st.padding * k;
+  const flowing = s.flow != null;
+  const maxW = flowing ? 1e9 : W * 0.9 - pad * 2;
+  const total = Array.from(telop.text.replace(/\r?\n/g, '')).length;
+  let lines = wrapText(ctx, telop.text, maxW);
+  if (s.reveal < 1) {
+    let left = Math.floor(total * s.reveal + 1e-6);
+    lines = lines.map(l => { const a = Array.from(l); const take = a.slice(0, Math.max(0, left)); left -= a.length; return take.join(''); });
+  }
+  const full = wrapText(ctx, telop.text, maxW);
+  const lh = size * st.lineHeight;
+  const widths = full.map(l => ctx.measureText(l).width);
+  const bw = Math.max(1, ...widths), bh = lh * full.length;
+
+  const pos = POSITIONS[st.position] || POSITIONS.bottom;
+  const align = st.align || pos.align || 'center';
+  const px = isNum(telop.x) ? telop.x : pos.x, py = isNum(telop.y) ? telop.y : pos.y;
+  // かたまりの中心
+  let cx = align === 'left' ? px * W + bw / 2 + pad : align === 'right' ? px * W - bw / 2 - pad : px * W;
+  let cy = py * H;
+  if (!isNum(telop.y)) {
+    const half = bh / 2 + pad + (st.tail !== 'none' && st.shape !== 'none' ? size * 0.6 : 0);
+    cy = clamp(cy, H * 0.03 + half, H * 0.97 - half);
+  }
+  if (flowing) cx = lerp(W + bw / 2 + pad + 20 * k, -bw / 2 - pad - 20 * k, s.flow);
+  cx += s.dx * W + s.dxPx * k; cy += s.dy * H + s.dyPx * k;
+
+  ctx.globalAlpha *= s.alpha;
+  ctx.translate(cx, cy);
+  ctx.rotate(((st.rotate || 0) + s.rot) * Math.PI / 180);
+  ctx.scale(s.scale * s.sx, s.scale * s.sy);
+  if (s.blur > 0.5) ctx.filter = `blur(${s.blur * k}px)`;
+
+  const box = { x: -bw / 2 - pad, y: -bh / 2 - pad, w: bw + pad * 2, h: bh + pad * 2 };
+  const seed = strSeed(telop.id || telop.text);
+  const lt = t - telop.start;
+
+  if (st.deco !== 'none') drawDeco(ctx, st, box, lt, k, seed, 'back');
+  if (st.shape !== 'none') drawShape(ctx, st, box, k, W, cx);
+
+  if (s.wipe < 1) { ctx.beginPath(); ctx.rect(box.x - 200 * k, box.y - 400 * k, (box.w + 200 * k) * s.wipe + 200 * k, box.h + 800 * k); ctx.clip(); }
+
+  const lineX = (i) => align === 'left' ? -bw / 2 : align === 'right' ? bw / 2 - widths[i] : -widths[i] / 2;
+  ctx.textAlign = 'left';
+  ctx.lineJoin = 'round'; ctx.miterLimit = 2;
+  const fill = textFill(ctx, st, s, -bw / 2, -bh / 2, bw, bh);
+  const passes = [];
+  if (st.glitch) {
+    const g = noise1(lt * 12, seed) * 6 * k + 3 * k;
+    passes.push({ dx: -g, color: 'rgba(0,255,255,0.85)' }, { dx: g, color: 'rgba(255,0,80,0.85)' });
+  }
+  lines.forEach((line, i) => {
+    if (!line) return;
+    const x = lineX(i), y = -bh / 2 + lh * (i + 0.5);
+    if (st.depth) {
+      ctx.fillStyle = st.depth;
+      const n = Math.max(1, Math.round(st.depthSize * k));
+      for (let d = n; d >= 1; d--) { ctx.fillText(line, x + d * 0.7, y + d); if (st.stroke && st.strokeWidth) { ctx.lineWidth = st.strokeWidth * k; ctx.strokeStyle = st.depth; ctx.strokeText(line, x + d * 0.7, y + d); } }
+    }
+    if (st.shadow && st.shadowBlur === 0 && (st.shadowX || st.shadowY)) {
+      ctx.fillStyle = st.shadow; ctx.strokeStyle = st.shadow; ctx.lineWidth = (st.strokeWidth + st.outerStrokeWidth * 2) * k;
+      const sx = st.shadowX * k, sy = st.shadowY * k;
+      if (ctx.lineWidth > 0) ctx.strokeText(line, x + sx, y + sy);
+      ctx.fillText(line, x + sx, y + sy);
+    }
+    if (st.outerStroke && st.outerStrokeWidth) {
+      ctx.lineWidth = (st.strokeWidth + st.outerStrokeWidth * 2) * k; ctx.strokeStyle = st.outerStroke; ctx.strokeText(line, x, y);
+    }
+    if (st.glow) {
+      ctx.save(); ctx.shadowColor = st.glow; ctx.shadowBlur = st.glowSize * k;
+      ctx.fillStyle = st.glow; ctx.fillText(line, x, y); ctx.fillText(line, x, y); ctx.restore();
+    }
+    if (st.stroke && st.strokeWidth) { ctx.lineWidth = st.strokeWidth * k; ctx.strokeStyle = st.stroke; ctx.strokeText(line, x, y); }
+    for (const ps of passes) { ctx.fillStyle = ps.color; ctx.fillText(line, x + ps.dx, y); }
+    ctx.save();
+    if (st.shadow && st.shadowBlur > 0) { ctx.shadowColor = st.shadow; ctx.shadowBlur = st.shadowBlur * k; ctx.shadowOffsetX = st.shadowX * k; ctx.shadowOffsetY = st.shadowY * k; }
+    ctx.fillStyle = fill; ctx.fillText(line, x, y);
+    ctx.restore();
+    if (st.glitch && hash01(Math.floor(lt * 10), seed) < 0.3) {
+      const sliceY = y + (hash01(Math.floor(lt * 10), seed + 1) - 0.5) * lh * 0.6, sh = lh * 0.15;
+      ctx.save(); ctx.beginPath(); ctx.rect(x - 50 * k, sliceY, widths[i] + 100 * k, sh); ctx.clip();
+      ctx.fillStyle = fill; ctx.fillText(line, x + 14 * k, y); ctx.restore();
+    }
+  });
+  if (st.deco !== 'none') drawDeco(ctx, st, box, lt, k, seed, 'front');
+  ctx.restore();
+  return { cx, cy, w: box.w, h: box.h };
+}
+
+/* ---------- 形（箱・帯・吹き出しなど） ---------- */
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/** しっぽの先の点と、付け根の2点 */
+function tailPoints(b, tail, k, len = 1) {
+  const L = 46 * k * len, Wd = Math.min(36 * k, b.w * 0.2);
+  const cxl = b.x + b.w * 0.22, cxr = b.x + b.w * 0.78, cxm = b.x + b.w / 2;
+  switch (tail) {
+    case 'bottom-left': return [[cxl - Wd / 2, b.y + b.h - 1], [cxl - Wd * 1.6, b.y + b.h + L], [cxl + Wd / 2, b.y + b.h - 1]];
+    case 'bottom': return [[cxm - Wd / 2, b.y + b.h - 1], [cxm, b.y + b.h + L], [cxm + Wd / 2, b.y + b.h - 1]];
+    case 'bottom-right': return [[cxr - Wd / 2, b.y + b.h - 1], [cxr + Wd * 1.6, b.y + b.h + L], [cxr + Wd / 2, b.y + b.h - 1]];
+    case 'top-left': return [[cxl - Wd / 2, b.y + 1], [cxl - Wd * 1.6, b.y - L], [cxl + Wd / 2, b.y + 1]];
+    case 'top': return [[cxm - Wd / 2, b.y + 1], [cxm, b.y - L], [cxm + Wd / 2, b.y + 1]];
+    case 'top-right': return [[cxr - Wd / 2, b.y + 1], [cxr + Wd * 1.6, b.y - L], [cxr + Wd / 2, b.y + 1]];
+    case 'left': { const cy = b.y + b.h * 0.6; return [[b.x + 1, cy - Wd / 2], [b.x - L * 0.7, cy + Wd * 0.3], [b.x + 1, cy + Wd / 2]]; }
+    case 'right': { const cy = b.y + b.h * 0.6; return [[b.x + b.w - 1, cy - Wd / 2], [b.x + b.w + L * 0.7, cy + Wd * 0.3], [b.x + b.w - 1, cy + Wd / 2]]; }
+  }
+  return null;
+}
+
+function finishShape(ctx, st, k) {
+  if (st.fill) { ctx.fillStyle = st.fill; ctx.fill(); }
+  if (st.border && st.borderWidth) {
+    ctx.lineWidth = st.borderWidth * k; ctx.strokeStyle = st.border; ctx.lineJoin = 'round';
+    if (st.dashed) ctx.setLineDash([12 * k, 9 * k]);
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+}
+
+function drawShape(ctx, st, b, k, W, cx) {
+  ctx.save();
+  const r = st.radius * k;
+  switch (st.shape) {
+    case 'box': ctx.beginPath(); roundRectPath(ctx, b.x, b.y, b.w, b.h, r); finishShape(ctx, st, k); break;
+    case 'pill': ctx.beginPath(); roundRectPath(ctx, b.x, b.y, b.w, b.h, b.h / 2); finishShape(ctx, st, k); break;
+    case 'band': {
+      ctx.beginPath(); ctx.rect(-cx - 10, b.y, W + 20, b.h); finishShape(ctx, st, k);
+      if (st.accent) { ctx.fillStyle = st.accent; ctx.fillRect(-cx - 10, b.y, W + 20, 5 * k); }
+      break;
+    }
+    case 'tag': {
+      ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + b.w + 20 * k, b.y); ctx.lineTo(b.x + b.w, b.y + b.h); ctx.lineTo(b.x, b.y + b.h); ctx.closePath();
+      finishShape(ctx, st, k);
+      if (st.accent) { ctx.fillStyle = st.accent; ctx.fillRect(b.x - 12 * k, b.y, 10 * k, b.h); }
+      break;
+    }
+    case 'frame': {
+      ctx.lineWidth = st.borderWidth * k; ctx.strokeStyle = st.border || '#fff';
+      if (st.fill) { ctx.fillStyle = st.fill; ctx.fillRect(b.x, b.y, b.w, b.h); }
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+      const g = 9 * k; ctx.lineWidth = Math.max(1, st.borderWidth * k * 0.5);
+      ctx.strokeRect(b.x - g, b.y - g, b.w + g * 2, b.h + g * 2);
+      break;
+    }
+    case 'marker': {
+      ctx.beginPath(); const mh = b.h * 0.42;
+      ctx.moveTo(b.x - 6 * k, b.y + b.h - mh * 0.9); ctx.lineTo(b.x + b.w + 6 * k, b.y + b.h - mh); ctx.lineTo(b.x + b.w + 2 * k, b.y + b.h - 2 * k); ctx.lineTo(b.x - 2 * k, b.y + b.h); ctx.closePath();
+      ctx.fillStyle = st.fill || 'rgba(255,236,0,0.9)'; ctx.fill();
+      break;
+    }
+    case 'ribbon': {
+      const e = b.h * 0.45, d = b.h * 0.18;
+      ctx.fillStyle = shade(st.fill || '#d6264f', -0.35);
+      for (const side of [-1, 1]) {
+        const x0 = side < 0 ? b.x : b.x + b.w;
+        ctx.beginPath(); ctx.moveTo(x0, b.y + d); ctx.lineTo(x0 + side * e * 1.6, b.y + d); ctx.lineTo(x0 + side * e, b.y + d + b.h / 2); ctx.lineTo(x0 + side * e * 1.6, b.y + d + b.h); ctx.lineTo(x0, b.y + d + b.h); ctx.closePath(); ctx.fill();
+      }
+      ctx.beginPath(); ctx.rect(b.x, b.y, b.w, b.h); finishShape(ctx, st, k);
+      break;
+    }
+    case 'sticky': {
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 14 * k; ctx.shadowOffsetY = 6 * k;
+      ctx.beginPath(); ctx.rect(b.x, b.y, b.w, b.h); ctx.fillStyle = st.fill || '#fff59d'; ctx.fill(); ctx.restore();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(b.x + b.w * 0.35, b.y - 12 * k, b.w * 0.3, 24 * k);
+      break;
+    }
+    case 'stripes': {
+      ctx.beginPath(); ctx.rect(b.x, b.y, b.w, b.h); ctx.fillStyle = st.fill || '#ffd400'; ctx.fill();
+      ctx.save(); ctx.clip(); ctx.fillStyle = '#111';
+      const sw = 22 * k, bh = 12 * k;
+      for (const yy of [b.y, b.y + b.h - bh]) for (let x = b.x - b.h; x < b.x + b.w + sw; x += sw * 2) {
+        ctx.beginPath(); ctx.moveTo(x, yy + bh); ctx.lineTo(x + sw, yy + bh); ctx.lineTo(x + sw + bh, yy); ctx.lineTo(x + bh, yy); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+      break;
+    }
+    case 'bubble': case 'chat': {
+      const tp = tailPoints(b, st.tail, k, st.shape === 'chat' ? 0.45 : 1);
+      ctx.beginPath(); roundRectPath(ctx, b.x, b.y, b.w, b.h, st.shape === 'chat' ? Math.min(b.h / 2, 30 * k) : Math.max(r, 24 * k));
+      if (tp) { ctx.moveTo(tp[0][0], tp[0][1]); ctx.lineTo(tp[1][0], tp[1][1]); ctx.lineTo(tp[2][0], tp[2][1]); }
+      finishWithTail(ctx, st, k, () => { ctx.beginPath(); roundRectPath(ctx, b.x, b.y, b.w, b.h, st.shape === 'chat' ? Math.min(b.h / 2, 30 * k) : Math.max(r, 24 * k)); }, tp);
+      break;
+    }
+    case 'oval': {
+      const tp = tailPoints({ x: b.x + b.w * 0.1, y: b.y + b.h * 0.05, w: b.w * 0.8, h: b.h * 0.9 }, st.tail, k);
+      const path = () => { ctx.beginPath(); ctx.ellipse(0, 0, b.w * 0.62, b.h * 0.68, 0, 0, Math.PI * 2); };
+      finishWithTail(ctx, st, k, path, tp);
+      break;
+    }
+    case 'cloud': case 'thought': {
+      const rx = b.w * 0.6, ry = b.h * 0.7, n = Math.max(8, Math.round((rx + ry) / (34 * k)));
+      const path = () => {
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2, am = (a0 + a1) / 2;
+          const x0 = Math.cos(a0) * rx, y0 = Math.sin(a0) * ry, x1 = Math.cos(a1) * rx, y1 = Math.sin(a1) * ry;
+          if (i === 0) ctx.moveTo(x0, y0);
+          ctx.quadraticCurveTo(Math.cos(am) * rx * 1.25, Math.sin(am) * ry * 1.25, x1, y1);
+        }
+        ctx.closePath();
+      };
+      path(); finishShape(ctx, st, k);
+      if (st.shape === 'thought' && st.tail !== 'none') {
+        const tp = tailPoints(b, st.tail, k, 1.6);
+        if (tp) {
+          const [bx, by] = [(tp[0][0] + tp[2][0]) / 2, (tp[0][1] + tp[2][1]) / 2];
+          [[0.45, 13], [0.75, 9], [1.0, 6]].forEach(([f, rr]) => {
+            ctx.beginPath(); ctx.arc(lerp(bx, tp[1][0], f), lerp(by, tp[1][1], f) + (by > 0 ? 18 * k : -18 * k), rr * k, 0, Math.PI * 2); finishShape(ctx, st, k);
+          });
+        }
+      }
+      break;
+    }
+    case 'shout': {
+      const rx = b.w * 0.62, ry = b.h * 0.75, n = 22;
+      ctx.beginPath();
+      for (let i = 0; i <= n * 2; i++) {
+        const a = (i / (n * 2)) * Math.PI * 2, o = i % 2 ? 1 : 1.28 + hash01(i, 77) * 0.22;
+        const x = Math.cos(a) * rx * o, y = Math.sin(a) * ry * o;
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.closePath(); finishShape(ctx, st, k);
+      break;
+    }
+  }
+  ctx.restore();
+}
+
+/** しっぽ付きの形: 枠線がしっぽとの境目に出ないように描く */
+function finishWithTail(ctx, st, k, bodyPath, tp) {
+  const tailPath = () => { ctx.beginPath(); ctx.moveTo(tp[0][0], tp[0][1]); ctx.lineTo(tp[1][0], tp[1][1]); ctx.lineTo(tp[2][0], tp[2][1]); ctx.closePath(); };
+  if (st.border && st.borderWidth) {
+    ctx.lineWidth = st.borderWidth * k * 2; ctx.strokeStyle = st.border; ctx.lineJoin = 'round';
+    if (st.dashed) ctx.setLineDash([12 * k, 9 * k]);
+    bodyPath(); ctx.stroke(); if (tp) { tailPath(); ctx.stroke(); }
+    ctx.setLineDash([]);
+  }
+  ctx.fillStyle = st.fill || '#fff';
+  bodyPath(); ctx.fill(); if (tp) { tailPath(); ctx.fill(); }
+}
+
+/** 色を明るく(+)・暗く(-)する（#rrggbb のときだけ。ほかはそのまま） */
+function shade(color, f) {
+  const m = /^#([0-9a-f]{6})$/i.exec(color);
+  if (!m) return color;
+  const n = parseInt(m[1], 16);
+  const ch = v => clamp(Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f), 0, 255);
+  return `rgb(${ch(n >> 16)},${ch((n >> 8) & 255)},${ch(n & 255)})`;
+}
+
+/* ---------- 飾り（キラキラ・炎・ハートなど） ---------- */
+
+function starPath(ctx, x, y, r, inner = 0.28, points = 4) {
+  ctx.beginPath();
+  for (let i = 0; i < points * 2; i++) {
+    const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2, rr = i % 2 ? r * inner : r;
+    i ? ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath();
+}
+function heartPath(ctx, x, y, r) {
+  ctx.beginPath();
+  ctx.moveTo(x, y + r * 0.35);
+  ctx.bezierCurveTo(x - r * 1.2, y - r * 0.4, x - r * 0.5, y - r * 1.2, x, y - r * 0.45);
+  ctx.bezierCurveTo(x + r * 0.5, y - r * 1.2, x + r * 1.2, y - r * 0.4, x, y + r * 0.35);
+  ctx.closePath();
+}
+
+function drawDeco(ctx, st, b, lt, k, seed, layer) {
+  const col = st.decoColor || '#ffffff';
+  ctx.save();
+  ctx.filter = 'none';
+  switch (st.deco) {
+    case 'sparkle': {
+      if (layer !== 'front') break;
+      for (let i = 0; i < 14; i++) {
+        const ph = hash01(i, seed) * 10, per = 0.9 + hash01(i, seed + 1) * 0.8;
+        const life = ((lt + ph) % per) / per;
+        const tw = Math.sin(life * Math.PI);
+        const x = b.x + hash01(i, seed + 2, Math.floor((lt + ph) / per)) * b.w;
+        const y = b.y + hash01(i, seed + 3, Math.floor((lt + ph) / per)) * b.h;
+        ctx.globalAlpha = tw; ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 12 * k;
+        starPath(ctx, x, y, (8 + hash01(i, seed + 4) * 16) * k * tw); ctx.fill();
+      }
+      break;
+    }
+    case 'fire': {
+      if (layer !== 'back') break;
+      ctx.globalCompositeOperation = 'lighter';
+      const n = 46;
+      for (let i = 0; i < n; i++) {
+        const per = 0.6 + hash01(i, seed) * 0.6, ph = hash01(i, seed + 1) * per;
+        const life = ((lt + ph) % per) / per;
+        const x = b.x + hash01(i, seed + 2, Math.floor((lt + ph) / per)) * b.w + Math.sin(lt * 8 + i) * 6 * k;
+        const y = b.y + b.h * 0.9 - life * (b.h * 1.3 + 60 * k);
+        const r = (24 + hash01(i, seed + 3) * 26) * k * (1 - life * 0.7);
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, `rgba(255,${Math.round(230 - life * 180)},80,${0.55 * (1 - life)})`);
+        g.addColorStop(1, 'rgba(255,40,0,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      }
+      break;
+    }
+    case 'hearts': case 'notes': {
+      if (layer !== 'front') break;
+      for (let i = 0; i < 10; i++) {
+        const per = 1.6 + hash01(i, seed) * 1.2, ph = hash01(i, seed + 1) * per;
+        const life = ((lt + ph) % per) / per, cyc = Math.floor((lt + ph) / per);
+        const side = hash01(i, seed + 2, cyc) < 0.5 ? -1 : 1;
+        const x = (side < 0 ? b.x - 20 * k : b.x + b.w + 20 * k) + side * hash01(i, seed + 3, cyc) * 60 * k + Math.sin(life * 6 + i) * 10 * k;
+        const y = b.y + b.h - life * (b.h + 120 * k);
+        const r = (14 + hash01(i, seed + 4) * 12) * k;
+        ctx.globalAlpha = Math.sin(life * Math.PI);
+        if (st.deco === 'hearts') { ctx.fillStyle = st.decoColor || ['#ff4fa3', '#ff86c2', '#ff2d6f'][i % 3]; heartPath(ctx, x, y, r); ctx.fill(); }
+        else { ctx.fillStyle = st.decoColor || ['#ffe500', '#7ae0ff', '#ff86c2'][i % 3]; ctx.font = `900 ${r * 2.4}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(i % 2 ? '♪' : '♫', x, y); }
+      }
+      break;
+    }
+    case 'burst': {
+      if (layer !== 'back') break;
+      const n = 36, R = Math.max(b.w, b.h) * 0.75, pulse = 1 + 0.06 * Math.sin(lt * 30);
+      ctx.fillStyle = st.decoColor || 'rgba(255,255,255,0.92)';
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + hash01(i, seed) * 0.1, wd = 0.025 + hash01(i, seed + 1) * 0.04;
+        const r0 = R * (0.62 + hash01(i, seed + 2, Math.floor(lt * 12)) * 0.12) * pulse;
+        const r1 = R * (1.05 + hash01(i, seed + 3) * 0.35) * pulse;
+        ctx.beginPath(); ctx.moveTo(Math.cos(a - wd) * r1, Math.sin(a - wd) * r1 * 0.75); ctx.lineTo(Math.cos(a) * r0, Math.sin(a) * r0 * 0.75); ctx.lineTo(Math.cos(a + wd) * r1, Math.sin(a + wd) * r1 * 0.75); ctx.closePath(); ctx.fill();
+      }
+      break;
+    }
+    case 'speed': {
+      if (layer !== 'back') break;
+      ctx.strokeStyle = st.decoColor || 'rgba(255,255,255,0.8)';
+      for (let i = 0; i < 16; i++) {
+        const y = b.y + hash01(i, seed) * b.h, len = (80 + hash01(i, seed + 1) * 200) * k;
+        const x = b.x + b.w + 40 * k - ((lt * 1400 * k + hash01(i, seed + 2) * 900 * k) % (b.w + 600 * k));
+        ctx.lineWidth = (2 + hash01(i, seed + 3) * 5) * k; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y); ctx.stroke();
+      }
+      break;
+    }
+    case 'confetti': {
+      if (layer !== 'front') break;
+      const colors = ['#ff4f7b', '#ffe500', '#38d1ff', '#7cff6b', '#b56bff', '#ff9d2e'];
+      for (let i = 0; i < 40; i++) {
+        const per = 2 + hash01(i, seed) * 1.5, ph = hash01(i, seed + 1) * per;
+        const life = ((lt + ph) % per) / per, cyc = Math.floor((lt + ph) / per);
+        const x = b.x - 120 * k + hash01(i, seed + 2, cyc) * (b.w + 240 * k) + Math.sin(life * 9 + i) * 20 * k;
+        const y = b.y - 160 * k + life * (b.h + 320 * k);
+        ctx.save(); ctx.translate(x, y); ctx.rotate(life * 12 + i); ctx.scale(1, Math.cos(life * 14 + i));
+        ctx.fillStyle = colors[i % colors.length]; ctx.globalAlpha = Math.min(1, (1 - life) * 3);
+        ctx.fillRect(-6 * k, -3.5 * k, 12 * k, 7 * k); ctx.restore();
+      }
+      break;
+    }
+    case 'rays': {
+      if (layer !== 'back') break;
+      const n = 18, R = Math.max(b.w, b.h) * 1.3;
+      ctx.rotate(lt * 0.4);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+      g.addColorStop(0, st.decoColor || 'rgba(255,230,128,0.9)'); g.addColorStop(1, 'rgba(255,230,128,0)');
+      ctx.fillStyle = g; ctx.globalAlpha = 0.8;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a - 0.08) * R, Math.sin(a - 0.08) * R); ctx.lineTo(Math.cos(a + 0.08) * R, Math.sin(a + 0.08) * R); ctx.closePath(); ctx.fill();
+      }
+      break;
+    }
+  }
+  ctx.restore();
+}
