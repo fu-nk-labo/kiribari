@@ -312,6 +312,21 @@ test('人物の挿絵は顔だけ内側（体は見切れてよい）', () => {
   }
 });
 
+test('確認コマンド（tools/kiribari.js check）', () => {
+  const C = require('./kiribari.js'), CK = C.loadCore();
+  const { project: p, warnings } = CK.normalizeProject({
+    canvas: { width: 1080, height: 1920 }, media: [{ id: 'm1', name: 'v.mp4', size: 1, kind: 'video', duration: 10, width: 1080, height: 1920 }],
+    clips: [{ id: 'c1', media: 'm1', in: 0, out: 10 }],
+    telops: [{ start: 0, end: 1, text: 'これはとても長い文章なので一秒ではとても読み切れないと思います', style: 'short' },
+      { start: 3, end: 6, text: 'A', style: 'short', position: 'center' }, { start: 3, end: 6, text: 'B', style: 'short', position: 'center' },
+      { start: 6, end: 8, text: '端に置いた', style: 'short', x: 0.95, y: 0.5 }, { start: 11, end: 12, text: '出ない' }],
+  });
+  const kinds = C.checkProject(CK, p, warnings).items.map(x => x.level + ':' + x.kind);
+  for (const k of ['warn:speed', 'warn:lines', 'warn:overlap', 'warn:offscreen', 'error:range']) assert.ok(kinds.includes(k), k + ' ' + kinds);
+  const { project: q } = CK.normalizeProject({ canvas: { width: 1080, height: 1920 }, telops: [{ start: 0, end: 2, text: '今日は', style: 'hook' }, { start: 2, end: 4, text: 'まずは玉ねぎ', style: 'short' }] });
+  assert.deepStrictEqual(C.checkProject(CK, q, []).items.filter(x => x.level !== 'note'), []);
+});
+
 test('MP4 の組み立て（箱の構造）', () => {
   const chunk = (bytes, ts, key) => ({ byteLength: bytes.length, timestamp: ts, duration: 33333, type: key ? 'key' : 'delta', copyTo: d => d.set(bytes) });
   const mux = new K.Mp4Muxer({ video: { width: 320, height: 240 }, audio: { codec: 'aac', sampleRate: 48000, channels: 2, bitrate: 128000 } });

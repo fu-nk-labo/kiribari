@@ -20,3 +20,5 @@ jobs:
         run: python3 tools/check_build.py
       - name: Unit tests
         run: node tools/test_core.js
+      - name: CLI help
+        run: node tools/kiribari.js help
