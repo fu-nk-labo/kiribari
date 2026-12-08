@@ -11,7 +11,7 @@ const src = files.map(f => fs.readFileSync(path.join(root, 'src', f), 'utf8')).j
 const names = ['parseTime', 'fmtTime', 'newProject', 'normalizeProject', 'projectDuration', 'clipAtTime', 'layoutClips', 'STYLE_PRESETS', 'getStyle',
   'normalizeTelop', 'resolveTelop', 'EFFECTS', 'normalizeEffect', 'beatTimes', 'detectBeats', 'quantizeTelops', 'parseSubtitles', 'toSrt',
   'buildAiPrompt', 'extractAiJson', 'applyAiReply', 'Mp4Muxer', 'cameraAt', 'nextId', 'ANIMATIONS', 'LOOPS', 'SHAPES', 'DECOS',
-  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds'];
+  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds', 'SAFE_AREAS'];
 const K = new Function(src + '\nreturn {' + names.join(',') + '};')();
 
 let n = 0;
@@ -194,7 +194,14 @@ test('テロップは動き・手ブレ込みでセーフゾーンに収まる',
     ],
     effects: [{ type: 'shake', start: 2, end: 4, strength: 3 }, { type: 'impact', start: 2.5, end: 3, strength: 3 }, { type: 'zoom-in', start: 0, end: 2, strength: 3 }],
   });
-  assert.deepStrictEqual(K.safeZoneIssues(p, fakeCtx()), []);
+  for (const area of ['tiktok', 'youtube', 'both']) {
+    p.canvas.safeArea = area;
+    assert.deepStrictEqual(K.safeZoneIssues(p, fakeCtx()), [], area);
+  }
+  // 「両方」は TikTok と YouTube ショートのどちらの範囲にも入っている
+  const A = K.SAFE_AREAS, inside = (a, b) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3];
+  assert.ok(inside(A.both.rect, A.tiktok.rect) && inside(A.both.rect, A.youtube.rect));
+  assert.deepStrictEqual(A.youtube.rect.map((v, i) => Math.round(v * (i % 2 ? 1920 : 1080))), [80, 405, 848, 1382]);
   // はみ出しの判定そのもの（カメラの動きを足した外接範囲）
   const c = K.cameraBounds(p, { dx: 10, dy: 0, rot: 0, scale: 2 }, { x0: 540, y0: 960, x1: 640, y1: 1060 });
   assert.deepStrictEqual([c.x0, c.y0, c.x1, c.y1], [550, 960, 750, 1160]);

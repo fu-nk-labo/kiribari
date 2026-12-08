@@ -41,7 +41,7 @@ function buildAiPrompt(p, request, opts = {}) {
   L.push('- 強調・ツッコミ・効果音（例: カーン！ ドーン キラーン）には、演出系のスタイルやエフェクトを使うと効果的です。使いすぎず、ここぞという所に。');
   if (vertical) {
     L.push('- ショート動画のコツ: 最初の1〜2秒に、続きを見たくなる一言（"hook" / "hook-red" スタイル）を置く。話し言葉の字幕は "short" か "karaoke"（読む所に色が付く）、大事な一語は "word-pop"。');
-    if (safeRect(p)) L.push('- 画面の上下と右下（いいね・コメントのボタン）はアプリの表示に隠れます。テロップは KIRIBARI が自動で安全な範囲に収めるので、"x" と "y" はなるべく使わず "position" で指定してください（"right" や "bottom-right" は避ける）。');
+    if (safeRect(p)) L.push('- 画面の上下と右側（いいね・コメントなどのボタン）はアプリの表示に隠れます。テロップは KIRIBARI が自動で安全な範囲に収めるので、"x" と "y" はなるべく使わず "position" で指定してください（"right" や "bottom-right" は避ける）。');
   }
   L.push('');
   L.push('## telops の項目');

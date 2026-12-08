@@ -172,7 +172,7 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
 </head>
 <body>
 <header id="top">
-  <div class="brand"><b>KIRIBARI</b><span class="jp">切り貼り</span><span class="ver">v0.2.0</span></div>
+  <div class="brand"><b>KIRIBARI</b><span class="jp">切り貼り</span><span class="ver">v0.2.1</span></div>
   <input id="projTitle" class="title-input" spellcheck="false" title="プロジェクト名">
   <div class="acts">
     <button id="bNew" title="新しいプロジェクト">新規</button>
@@ -348,7 +348,7 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
 /* KIRIBARI 切り貼り — 01_util.js: どこからでも使う小さな関数 */
 
 const APP_NAME = 'KIRIBARI';
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '0.2.1';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const r3 = v => Math.round(v * 1000) / 1000;
@@ -481,15 +481,28 @@ const CANVAS_PRESETS = [
 ];
 
 /* セーフゾーン: 縦動画（9:16）で、アプリのボタン・説明文などに隠れない範囲（画面に対する割合 [左, 上, 右, 下]）
- * tiktok は 1080×1920 のテンプレートを測った目安（端末・アプリの版によって変わります。公式の数値ではありません）。
+ * どれも 1080×1920 の画面テンプレートを測った目安です（端末・アプリの版によって変わります。公式の数値ではありません）。
  *  rect  … 字幕・タイトル・顔など大事なものを置く範囲（テンプレートの境界から 32px 以上内側）
- *  shape … 確認用の枠（テンプレートの境界）。右下はいいね・コメントのボタン列 */
+ *  shape … 確認用の枠（テンプレートの境界）
+ * tiktok  … 右下はいいね・コメントのボタン列。上の段だけは右へ広い
+ * youtube … YouTube ショート。境界は 左48・上373・右880・下1414。その下の帯（〜1553）と右のボタン列（高く評価・コメント…）は避ける
+ * both    … 両方に同じ動画を出すときの共通の範囲 */
 const SAFE_AREAS = {
   tiktok: {
-    label: 'TikTok / ショート / リール（目安）',
+    label: 'TikTok（目安）',
     rect: [84 / 1080, 304 / 1920, 808 / 1080, 1536 / 1920],
     shape: [[51, 269], [1029, 269], [1029, 802], [843, 802], [843, 1572], [51, 1572]].map(([x, y]) => [x / 1080, y / 1920]),
     inner: [[84, 304], [992, 304], [992, 768], [808, 768], [808, 1536], [84, 1536]].map(([x, y]) => [x / 1080, y / 1920]),
+  },
+  youtube: {
+    label: 'YouTube ショート（目安）',
+    rect: [80 / 1080, 405 / 1920, 848 / 1080, 1382 / 1920],
+    shape: [[48, 373], [880, 373], [880, 1414], [48, 1414]].map(([x, y]) => [x / 1080, y / 1920]),
+  },
+  both: {
+    label: 'TikTok と YouTube ショートの両方（共通の範囲）',
+    rect: [84 / 1080, 405 / 1920, 808 / 1080, 1382 / 1920],
+    shape: [[51, 373], [880, 373], [880, 802], [843, 802], [843, 1414], [51, 1414]].map(([x, y]) => [x / 1080, y / 1920]),
   },
   none: { label: '使わない（画面いっぱい）' },
 };
@@ -1882,7 +1895,7 @@ function buildAiPrompt(p, request, opts = {}) {
   L.push('- 強調・ツッコミ・効果音（例: カーン！ ドーン キラーン）には、演出系のスタイルやエフェクトを使うと効果的です。使いすぎず、ここぞという所に。');
   if (vertical) {
     L.push('- ショート動画のコツ: 最初の1〜2秒に、続きを見たくなる一言（"hook" / "hook-red" スタイル）を置く。話し言葉の字幕は "short" か "karaoke"（読む所に色が付く）、大事な一語は "word-pop"。');
-    if (safeRect(p)) L.push('- 画面の上下と右下（いいね・コメントのボタン）はアプリの表示に隠れます。テロップは KIRIBARI が自動で安全な範囲に収めるので、"x" と "y" はなるべく使わず "position" で指定してください（"right" や "bottom-right" は避ける）。');
+    if (safeRect(p)) L.push('- 画面の上下と右側（いいね・コメントなどのボタン）はアプリの表示に隠れます。テロップは KIRIBARI が自動で安全な範囲に収めるので、"x" と "y" はなるべく使わず "position" で指定してください（"right" や "bottom-right" は避ける）。');
   }
   L.push('');
   L.push('## telops の項目');
