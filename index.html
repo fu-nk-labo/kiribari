@@ -142,6 +142,8 @@ details.more summary { cursor: pointer; color: #c5c8d2; font-size: 12px; padding
 .eff-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
 .eff-grid button { text-align: left; font-size: 12px; }
 .eff-grid button.cur { border-color: var(--effect); background: #3a2b52; }
+.react-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 4px 0 8px; }
+.react-grid button { font-size: 12px; padding: 6px 4px; }
 .info-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .info-table td { padding: 2px 0; color: #b4b8c4; }
 .info-table td:last-child { text-align: right; color: var(--text); }
@@ -175,7 +177,7 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
 </head>
 <body>
 <header id="top">
-  <div class="brand"><b>KIRIBARI</b><span class="jp">切り貼り</span><span class="ver">v0.5.0</span></div>
+  <div class="brand"><b>KIRIBARI</b><span class="jp">切り貼り</span><span class="ver">v0.6.0</span></div>
   <input id="projTitle" class="title-input" spellcheck="false" title="プロジェクト名">
   <div class="acts">
     <button id="bNew" title="新しいプロジェクト">新規</button>
@@ -326,6 +328,8 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
         <li>映像クリップの端をドラッグして長さを調整、真ん中をドラッグして順番を入れ替え。再生位置で <kbd>S</kbd> を押すと分割。</li>
         <li><kbd>T</kbd> でテロップを追加。右のパネルで文字を入れ、約70種のスタイル（ショート・カラオケ・吹き出し・炎・キラキラ・ネオン…）から選ぶ。画面の端やボタンの下（デッドゾーン）は目安なので、気にしなくてかまいません。テロップは画面の真ん中を中心に置かれ、ドラッグした位置はそのまま使われます（見たいときだけ「▣ 安全枠」で表示。書き出しには入りません）。</li>
         <li>上の「エフェクト」から手ブレ・衝撃（カーン）・ブラー・モザイク・キラキラ・炎・集中線などを追加。モザイク/ブラーはプレビューをドラッグして範囲を指定。</li>
+        <li>何も選んでいないときの右のパネルの「迫力を足す」で、再生位置にリアクション（驚き・ツッコミ・オチ…）をワンタッチで置けます。「⚡ おまかせで迫力を足す」は、カットの切れ目のズーム・強調テロップのズーム・効果音をまとめて付けます（Ctrl+Z で戻せます）。</li>
+        <li>テロップやエフェクトを選ぶと「効果音」を選べます。顔アップ・集中線などは、プレビューをクリックした所（顔など）に向かって寄ります。横の配信映像は、映像を選んで「上下に分ける（ゲーム＋顔）」で切り抜きの形にできます。</li>
         <li>言葉を選んで「選んだ言葉を強調」を押すと、その言葉だけ色が変わります（文字では <code>{言葉}</code>）。</li>
         <li>字幕のタイミングは、何も選んでいないときの右のパネルの「🎤 字幕を声に合わせる」で声の区切りにそろいます。文字起こし・台本を貼れば、AI なしで字幕を作れます。</li>
         <li>BGM を入れると拍（BPM）を自動で検出。吸着を「裏拍」にすると、テロップを裏拍にピタッと置けます。</li>
@@ -354,7 +358,7 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
 /* KIRIBARI 切り貼り — 01_util.js: どこからでも使う小さな関数 */
 
 const APP_NAME = 'KIRIBARI';
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.6.0';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const r3 = v => Math.round(v * 1000) / 1000;
@@ -603,7 +607,17 @@ const FIT_MODES = {
   blur: '全体を表示＋ぼかし背景',
   cover: '画面を埋める（はみ出しを切る）',
   safe: '大事な画面：セーフゾーンの中に全体を収める（周りはぼかし）',
+  split: '上下に分ける：上にゲーム画面、下に顔（切り抜き向け）',
 };
+/** 上下に分けるとき、下に大きく出す「顔（ワイプ）」の場所。元の映像に対する割合 [x, y, 幅, 高さ] */
+const CAM_SPOTS = {
+  br: { label: '右下', r: [0.68, 0.56, 0.32, 0.44] },
+  bl: { label: '左下', r: [0, 0.56, 0.32, 0.44] },
+  tr: { label: '右上', r: [0.68, 0, 0.32, 0.44] },
+  tl: { label: '左上', r: [0, 0, 0.32, 0.44] },
+  center: { label: '真ん中（人物が真ん中にいる）', r: [0.25, 0.05, 0.5, 0.9] },
+};
+const camRect = c => Array.isArray(c.cam) ? c.cam : (CAM_SPOTS[c.cam] || CAM_SPOTS.br).r;
 
 const evenDim = v => clamp(Math.round(num(v, 1920) / 2) * 2, 16, 4096);
 
@@ -666,6 +680,13 @@ function normalizeProject(raw) {
       panX: r3(clamp(num(c0.panX, 0), -1, 1)), panY: r3(clamp(num(c0.panY, 0), -1, 1)),
       zoom: r3(clamp(num(c0.zoom, 1), 1, 4)),
     });
+    const cl = p.clips[p.clips.length - 1];
+    if (cl.fit === 'split') {
+      const cr = Array.isArray(c0.cam) && c0.cam.length === 4 && c0.cam.every(v => isNum(num(v, NaN))) ? c0.cam.map(v => r3(clamp(num(v), 0, 1))) : null;
+      if (cr) { cr[2] = r3(clamp(cr[2], 0.05, 1 - cr[0])); cr[3] = r3(clamp(cr[3], 0.05, 1 - cr[1])); }
+      cl.cam = cr || (CAM_SPOTS[c0.cam] ? c0.cam : 'br');
+      cl.splitRatio = r3(clamp(num(c0.splitRatio, 0.58), 0.3, 0.8));
+    }
   }
   for (const a0 of Array.isArray(raw.audio) ? raw.audio : []) {
     const m = a0 && mediaById(a0.media);
@@ -719,7 +740,7 @@ const BASE_STYLE = {
   glow: '', glowSize: 20,
   shadow: '', shadowX: 0, shadowY: 0, shadowBlur: 10,
   depth: '', depthSize: 8, glitch: false,
-  lineHeight: 1.25, letterSpacing: 0, rotate: 0, align: '', vertical: false, keepColor: false,
+  lineHeight: 1.25, letterSpacing: 0, rotate: 0, align: '', vertical: false, keepColor: false, pinned: false,
   shape: 'none', fill: '', border: '', borderWidth: 0, dashed: false, radius: 14, padding: 18, tail: 'none', accent: '',
   deco: 'none', decoColor: '',
   animIn: 'fade', animOut: 'fade', loop: 'none', position: 'bottom',
@@ -734,7 +755,7 @@ const STYLE_FIELDS = {
   glow: 'color', glowSize: [0, 120],
   shadow: 'color', shadowX: [-80, 80], shadowY: [-80, 80], shadowBlur: [0, 120],
   depth: 'color', depthSize: [0, 60], glitch: 'bool',
-  lineHeight: [0.6, 3], letterSpacing: [-40, 200], rotate: [-180, 180], align: ['', 'left', 'center', 'right'], vertical: 'bool', keepColor: 'bool',
+  lineHeight: [0.6, 3], letterSpacing: [-40, 200], rotate: [-180, 180], align: ['', 'left', 'center', 'right'], vertical: 'bool', keepColor: 'bool', pinned: 'bool',
   shape: 'shape', fill: 'color', border: 'color', borderWidth: [0, 40], dashed: 'bool', radius: [0, 400], padding: [0, 200],
   tail: 'tail', accent: 'color', deco: 'deco', decoColor: 'color',
   animIn: 'anim', animOut: 'anim', loop: 'loop', position: 'position',
@@ -788,6 +809,8 @@ const ANIMATIONS = {
   blur: { label: 'ぼかし', apply(s, p) { s.alpha *= p; s.blur += (1 - p) * 24; } },
   stretch: { label: 'びよーん', apply(s, p) { s.alpha *= Math.min(1, p * 3); s.sx *= 0.2 + 0.8 * ease.outElastic(p); s.sy *= 1.6 - 0.6 * ease.outElastic(p); } },
   flip: { label: 'めくり', apply(s, p) { s.sy *= Math.max(0.01, ease.outBack(p)); s.alpha *= Math.min(1, p * 2); } },
+  slam: { label: '叩きつけ', apply(s, p) { s.alpha *= Math.min(1, p * 6); const q = Math.min(1, p / 0.55); s.scale *= p < 0.55 ? 2.4 - 1.5 * ease.inCubic(q) : 0.9 + 0.1 * ease.outBack((p - 0.55) / 0.45); s.shake = Math.max(s.shake, p > 0.55 ? (1 - p) * 2.4 : 0); } },
+  drop: { label: '上から落ちる', apply(s, p) { s.alpha *= Math.min(1, p * 4); s.dy -= (1 - ease.outBounce(p)) * 0.35; s.rot += (1 - p) * -8; } },
 };
 
 /* 表示中ずっと続く動き。lt は表示開始からの秒、s は上と同じ */
@@ -822,7 +845,11 @@ const STYLE_PRESETS = {
   'tate-bubble-black': P('ショート', '縦書き吹き出し・黒', { vertical: true, size: 100, weight: 900, bold: 2, color: '#111111', shape: 'oval', fill: '#ffffff', tail: 'right', padding: 20, lineHeight: 1.1, position: 'left', animIn: 'pop' }),
   tate: P('ショート', '縦書き・白フチ', { vertical: true, size: 104, weight: 900, bold: 4, color: '#ffffff', stroke: '#000000', strokeWidth: 20, lineHeight: 1.15, position: 'right', animIn: 'slide-down' }),
   'stamp-red': P('ショート', 'スタンプ・赤箱', { size: 160, weight: 900, bold: 4, color: '#111111', shape: 'box', fill: '#ff1010', border: '#111111', borderWidth: 10, radius: 0, padding: 24, rotate: 3, position: 'center', animIn: 'impact', animOut: 'none' }),
-  'header-title': P('ショート', '固定タイトル', { keepColor: true, size: 68, weight: 900, bold: 2, color: '#ffffff', stroke: '#000000', strokeWidth: 12, shape: 'band', fill: '#000000', padding: 18, position: 'top', animIn: 'none', animOut: 'none' }),
+  'header-title': P('ショート', '固定タイトル', { keepColor: true, pinned: true, size: 68, weight: 900, bold: 2, color: '#ffffff', stroke: '#000000', strokeWidth: 12, shape: 'band', fill: '#000000', padding: 18, position: 'top', animIn: 'none', animOut: 'none' }),
+  'kirinuki-title': P('ショート', '切り抜きタイトル（上の黒帯）', { keepColor: true, pinned: true, size: 88, weight: 900, bold: 3, lineHeight: 1.22, color: '#ffffff', hiColor: '#ff2a2a', stroke: '#000000', strokeWidth: 12, shape: 'band', fill: '#000000', padding: 24, position: 'top', animIn: 'none', animOut: 'none' }),
+  'react-red': P('ショート', 'リアクション・赤', { size: 124, weight: 900, bold: 5, lineHeight: 1.2, color: '#ff2020', hiColor: '#ffe500', stroke: '#ffffff', strokeWidth: 18, outerStroke: '#2a0505', outerStrokeWidth: 9, rotate: -4, position: 'center', animIn: 'slam', animOut: 'none' }),
+  scream: P('ショート', '叫び（オレンジ）', { size: 134, weight: 900, bold: 5, lineHeight: 1.18, gradient: ['#fff15a', '#ff7a00'], color: '#ffb000', stroke: '#ffffff', strokeWidth: 16, outerStroke: '#5a2600', outerStrokeWidth: 10, rotate: -3, position: 'center', animIn: 'slam', animOut: 'none', loop: 'shake' }),
+  tsukkomi: P('ショート', 'ツッコミ（青）', { size: 112, weight: 900, bold: 5, lineHeight: 1.2, color: '#1f6bff', hiColor: '#ff2a2a', stroke: '#ffffff', strokeWidth: 16, outerStroke: '#06122e', outerStrokeWidth: 8, rotate: 5, position: 'center', animIn: 'slam', animOut: 'none' }),
   'step-num': P('ショート', '手順・番号', { size: 74, weight: 900, bold: 1, color: '#ffffff', shape: 'pill', fill: '#1a5cff', padding: 20, position: 'upper', animIn: 'slide-right' }),
   note: P('ショート', '注釈（※）', { size: 40, weight: 800, color: '#ffffff', stroke: '#000000', strokeWidth: 7, position: 'bottom-left', animIn: 'fade' }),
   // ── 挿絵（画像を重ねるとき。テロップの「media」に画像素材を指定） ──
@@ -1025,6 +1052,7 @@ function normalizeTelop(raw, p, w, where) {
     if (raw.important === false) t.important = false;   // 飾り（セーフゾーンの外に出してよい）
     else { const k = cleanKeep(raw.keep, w, where); if (k !== undefined) t.keep = k; }   // 大事な部分だけ内側に
   }
+  normalizeSe(raw, t, w, where);
   Object.assign(t, cleanStyleProps(raw, w, where));
   delete t.label; delete t.cat; delete t.base;
   return t;
@@ -1161,6 +1189,7 @@ function textFill(ctx, st, s, x0, y0, w, h) {
 function drawTelop(ctx, p, telop, t, kOverride, cam, imageFor) {
   const W = p.canvas.width, H = p.canvas.height, k = kOverride || Math.min(W, H) / 1080;
   const st = resolveTelop(p, telop);
+  if (st.pinned) cam = null;   // 固定タイトルなど: 画面の揺れ・ズームを受けない
   const s = telopMotion(telop, st, t);
   if (s.alpha <= 0.003) return null;
 
@@ -1180,6 +1209,7 @@ function drawTelop(ctx, p, telop, t, kOverride, cam, imageFor) {
   const guarded = (!isImg || telop.important !== false) && !custom;
   const sr = guarded ? safeRect(p) : null;
   const A = sr ? { x0: sr[0] * W, y0: sr[1] * H, x1: sr[2] * W, y1: sr[3] * H } : { x0: 0, y0: 0, x1: W, y1: H };
+  const A0 = Object.assign({}, A);   // 折り返しはカメラの動きに関係なく決める（ズーム中に改行が変わらないように）
   if (sr && cam && (cam.dx || cam.dy || cam.rot || cam.scale !== 1)) {
     // 手ブレ・ズームなどで画面ごと動くときも、動いた後にセーフゾーンへ収まるよう範囲を内側へ
     const sk = Math.max(1e-3, cam.scale), r = Math.abs(Math.sin((cam.rot || 0) * Math.PI / 180));
@@ -1203,11 +1233,12 @@ function drawTelop(ctx, p, telop, t, kOverride, cam, imageFor) {
   let full;
   if (isImg) full = [];
   else if (vert) {
-    const maxH = ((sr ? (A.y1 - A.y0) : H * 0.9) - tailH) / spread[1] - pad * 2 - edge * 2;
+    const maxH = ((sr ? (A0.y1 - A0.y0) : H * 0.9) - tailH) / spread[1] - pad * 2 - edge * 2;
     full = wrapVertical(plain, Math.max(1, Math.floor(maxH / charH)));
   } else {
-    const maxW = flowing ? 1e9 : ((sr ? (A.x1 - A.x0) : W * 0.9) - tailSide * 2) / spread[0] - pad * 2 - edge * 2;
-    full = wrapText(ctx, plain, maxW);
+    const maxW = flowing ? 1e9 : ((sr ? (A0.x1 - A0.x0) : W * 0.9) - tailSide * 2) / spread[0] - pad * 2 - edge * 2;
+    // 固定タイトルは書いた改行だけで分け、入らなければ縮める（「る」だけの行ができないように）
+    full = st.pinned ? plain.split(/\r?\n/) : wrapText(ctx, plain, maxW);
   }
   const starts = lineStarts(plain, full);
   let lines = full;
@@ -1686,10 +1717,12 @@ function drawDeco(ctx, st, b, lt, k, seed, layer) {
 
 const EFFECTS = {
   shake: { label: '手ブレ', cat: 'カメラ', desc: '手持ちカメラのような揺れ' },
-  impact: { label: '衝撃（カーン）', cat: 'カメラ', desc: '最初に強く揺れて止まる。白いフラッシュ付き' },
-  'zoom-in': { label: 'ゆっくりズームイン', cat: 'カメラ', desc: 'だんだん寄る' },
-  'zoom-out': { label: 'ゆっくりズームアウト', cat: 'カメラ', desc: 'だんだん引く' },
-  punch: { label: 'パンチズーム', cat: 'カメラ', desc: '最初にグッと寄る' },
+  impact: { label: '衝撃（カーン）', cat: 'カメラ', focus: true, desc: '最初に強く揺れて止まる。白いフラッシュ付き' },
+  'zoom-in': { label: 'ゆっくりズームイン', cat: 'カメラ', focus: true, desc: 'だんだん寄る' },
+  'zoom-out': { label: 'ゆっくりズームアウト', cat: 'カメラ', focus: true, desc: 'だんだん引く' },
+  punch: { label: 'パンチズーム', cat: 'カメラ', focus: true, desc: '最初にグッと寄る' },
+  'snap-zoom': { label: '顔アップ（一瞬で寄る）', cat: 'カメラ', focus: true, desc: '一瞬で大きく寄って止まる。寄る先（顔など）をプレビューでクリック' },
+  'zoom-trans': { label: 'ズームで場面転換', cat: 'カメラ', desc: '勢いよく寄って切り替わる。カットの切れ目をまたいで置く' },
   pulse: { label: '拍でズーム', cat: '拍', beat: true, desc: 'BGMの拍ごとに画面が弾む' },
   'beat-shake': { label: '拍で揺れる', cat: '拍', beat: true, desc: 'BGMの拍ごとに画面が揺れる' },
   'beat-flash': { label: '拍でフラッシュ', cat: '拍', beat: true, desc: 'BGMの拍ごとに光る' },
@@ -1702,13 +1735,16 @@ const EFFECTS = {
   sepia: { label: 'セピア', cat: '画面' },
   vignette: { label: '周辺を暗く', cat: '画面' },
   'rgb-shift': { label: '色ズレ（グリッチ）', cat: '画面' },
+  invert: { label: 'ネガ反転（ショック）', cat: '画面', desc: '一瞬だけ色が反転してチカッとする' },
+  bars: { label: '映画の黒帯', cat: '画面', desc: '上下に黒い帯が入る（冒頭のフックや決め場面に）' },
   sparkle: { label: 'キラキラ', cat: '粒子' },
   fire: { label: '炎', cat: '粒子', desc: '画面の下から炎' },
   confetti: { label: '紙吹雪', cat: '粒子' },
   snow: { label: '雪', cat: '粒子' },
   petals: { label: '桜の花びら', cat: '粒子' },
   hearts: { label: 'ハート', cat: '粒子' },
-  lines: { label: '集中線', cat: '粒子', desc: 'マンガの集中線' },
+  lines: { label: '集中線', cat: '粒子', focus: true, desc: 'マンガの集中線。集まる先をプレビューでクリック' },
+  speed: { label: 'スピード線', cat: '粒子', desc: '横に流れる線。勢い・焦り' },
 };
 
 function normalizeEffect(raw, w, where) {
@@ -1727,6 +1763,9 @@ function normalizeEffect(raw, w, where) {
   const color = validColor(raw.color);
   if (color) e.color = color;
   if (EFFECTS[raw.type].beat) e.sync = ['beat', 'offbeat', 'both'].includes(raw.sync) ? raw.sync : 'beat';
+  // 寄る先（顔など）: x, y は画面に対する割合。ズーム系のエフェクトだけ
+  if (EFFECTS[raw.type].focus && isNum(num(raw.x, NaN)) && isNum(num(raw.y, NaN))) { e.x = r3(clamp(num(raw.x), 0, 1)); e.y = r3(clamp(num(raw.y), 0, 1)); }
+  normalizeSe(raw, e, w, where);
   return e;
 }
 
@@ -1778,7 +1817,12 @@ function beatHit(p, e, t, decay) {
 /** カメラの動き（揺れ・ズーム）。映像とテロップにまとめてかかる */
 function cameraAt(p, t) {
   const cam = { dx: 0, dy: 0, rot: 0, scale: 1 };
-  const k = Math.min(p.canvas.width, p.canvas.height) / 1080;
+  const W = p.canvas.width, H = p.canvas.height, k = Math.min(W, H) / 1080;
+  // 寄る先（e.x, e.y）があれば、その点が動かないように寄る（真ん中で拡大して、ずれた分を戻す）
+  const zoomAt = (z, e) => {
+    cam.scale *= z;
+    if (isNum(e.x) && isNum(e.y)) { cam.dx += (e.x * W - W / 2) * (1 - z); cam.dy += (e.y * H - H / 2) * (1 - z); }
+  };
   for (const e of activeEffects(p, t)) {
     const lt = t - e.start, len = e.end - e.start, s = e.strength, env = effEnv(e, t, 0.3);
     const seed = strSeed(e.id || e.type);
@@ -1792,12 +1836,14 @@ function cameraAt(p, t) {
       case 'impact': {
         const d = Math.exp(-lt * 7) * s;
         cam.dx += noise1(lt * 45, seed) * 40 * k * d; cam.dy += noise1(lt * 45, seed + 1) * 40 * k * d;
-        cam.rot += noise1(lt * 30, seed + 2) * 2 * d; cam.scale *= 1 + 0.06 * d;
+        cam.rot += noise1(lt * 30, seed + 2) * 2 * d; zoomAt(1 + 0.06 * d, e);
         break;
       }
-      case 'zoom-in': cam.scale *= 1 + 0.15 * s * ease.inOut(clamp(lt / len, 0, 1)); break;
-      case 'zoom-out': cam.scale *= 1 + 0.15 * s * (1 - ease.inOut(clamp(lt / len, 0, 1))); break;
-      case 'punch': cam.scale *= 1 + 0.2 * s * (lt < 0.12 ? ease.outCubic(lt / 0.12) : 1) * env; break;
+      case 'zoom-in': zoomAt(1 + 0.15 * s * ease.inOut(clamp(lt / len, 0, 1)), e); break;
+      case 'zoom-out': zoomAt(1 + 0.15 * s * (1 - ease.inOut(clamp(lt / len, 0, 1))), e); break;
+      case 'punch': zoomAt(1 + 0.2 * s * (lt < 0.12 ? ease.outCubic(lt / 0.12) : 1) * env, e); break;
+      case 'snap-zoom': zoomAt(1 + 0.45 * s * (lt < 0.05 ? ease.outCubic(lt / 0.05) : 1) * (len - lt < 0.03 ? 0 : 1), e); break;
+      case 'zoom-trans': { const u = clamp(lt / len, 0, 1); cam.scale *= 1 + 0.7 * s * (u < 0.5 ? ease.inCubic(u * 2) : 1 - ease.outCubic((u - 0.5) * 2)); break; }
       case 'pulse': cam.scale *= 1 + 0.06 * s * beatHit(p, e, t, 9); break;
       case 'beat-shake': { const h = beatHit(p, e, t, 10) * s; cam.dx += noise1(t * 40, seed) * 22 * k * h; cam.dy += noise1(t * 40, seed + 1) * 22 * k * h; break; }
     }
@@ -1827,6 +1873,8 @@ function contentFilterAt(p, t) {
     if (e.type === 'mono') f.push(`grayscale(${Math.min(1, e.strength) * env})`);
     if (e.type === 'grayout') f.push(grayoutFilter(e, env));
     if (e.type === 'sepia') f.push(`sepia(${Math.min(1, e.strength) * env})`);
+    if (e.type === 'invert') { const lt = t - e.start; if (lt < 0.07 || (lt > 0.14 && lt < 0.2)) f.push('invert(1)'); }
+    if (e.type === 'zoom-trans') { const u = clamp((t - e.start) / (e.end - e.start), 0, 1); f.push(`blur(${(16 * k * e.strength * Math.pow(Math.sin(Math.PI * u), 4)).toFixed(2)}px)`); }
   }
   return f.join(' ');
 }
@@ -1940,14 +1988,36 @@ function drawOverlayEffects(ctx, p, t) {
         break;
       }
       case 'lines': {
-        const n = 90, R = Math.hypot(W, H) / 2, cx = W / 2, cy = H / 2;
+        const cx = isNum(e.x) ? e.x * W : W / 2, cy = isNum(e.y) ? e.y * H : H / 2;
+        const n = 90, R = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy));
         ctx.fillStyle = e.color || 'rgba(0,0,0,0.85)'; ctx.globalAlpha = env;
         const fr = Math.floor(lt * 15);
         for (let i = 0; i < n; i++) {
           const a = (i / n) * Math.PI * 2 + hash01(i, seed, fr) * 0.05, wd = 0.004 + hash01(i, seed + 1, fr) * 0.012;
-          const r0 = R * (0.55 + hash01(i, seed + 2, fr) * 0.25) / Math.max(0.5, Math.min(1.5, s));
+          const r0 = Math.hypot(W, H) / 2 * (0.55 + hash01(i, seed + 2, fr) * 0.25) / Math.max(0.5, Math.min(1.5, s));
           ctx.beginPath(); ctx.moveTo(cx + Math.cos(a - wd) * R * 1.2, cy + Math.sin(a - wd) * R * 1.2); ctx.lineTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a + wd) * R * 1.2, cy + Math.sin(a + wd) * R * 1.2); ctx.closePath(); ctx.fill();
         }
+        break;
+      }
+      case 'speed': {
+        // 横に流れる線（右から左へ）。太さ・長さ・速さはそれぞれ決まった値
+        ctx.fillStyle = e.color || 'rgba(255,255,255,0.85)';
+        const n = Math.round(46 * Math.min(2.5, s));
+        for (let i = 0; i < n; i++) {
+          const sp = (2.2 + hash01(i, seed) * 2.5) * W, len = (0.25 + hash01(i, seed + 1) * 0.5) * W;
+          const per = (W + len) / sp, ph = hash01(i, seed + 2) * per, cyc = Math.floor((lt + ph) / per);
+          const x = W - ((lt + ph) % per) * sp, y = hash01(i, seed + 3, cyc) * H, th = (2 + hash01(i, seed + 4) * 7) * k;
+          ctx.globalAlpha = env * (0.4 + 0.6 * hash01(i, seed + 5));
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y - th / 2); ctx.lineTo(x + len, y + th / 2); ctx.closePath(); ctx.fill();
+        }
+        break;
+      }
+      case 'bars': {
+        const len = e.end - e.start, a = Math.min(0.35, len / 3);
+        const u = Math.min(ease.outCubic(clamp(lt / a, 0, 1)), ease.outCubic(clamp((len - lt) / a, 0, 1)));
+        const bh = H * 0.12 * Math.min(1.6, s) * u;
+        ctx.fillStyle = e.color || '#000';
+        ctx.fillRect(0, 0, W, bh); ctx.fillRect(0, H - bh, W, bh);
         break;
       }
     }
@@ -2137,6 +2207,14 @@ function buildAiPrompt(p, request, opts = {}) {
   L.push('- 字幕と字幕の間は空けない（次の字幕が出るまで前の字幕を出しておく。ただし1秒以上話していない所は空けてよい）。');
   L.push('- 大事な言葉（数字・結論・名詞）は {　} で囲むと強調の色になります（例: "まずは{玉ねぎ}を"）。1枚に1か所まで。');
   L.push('- 強調・ツッコミ・効果音（例: カーン！ ドーン キラーン）には、演出系のスタイルやエフェクトを使うと効果的です。使いすぎず、ここぞという所に。');
+  L.push('');
+  L.push('## 迫力の出し方（大事）');
+  L.push('- 盛り上がる所（驚き・叫び・ツッコミ・オチ・結果発表）には、3つを同じ start で重ねる: ①目立つテロップ（"react-red" / "scream" / "tsukkomi" / "word-pop" / "kaan" / "stamp-red"）②カメラの演出（"snap-zoom" 顔アップ、"punch"、"impact"）③効果音（"se"）。さらに "lines"（集中線）や "speed"（スピード線）、"invert"（ネガ反転）を足すと強くなる。');
+  L.push('- 顔に寄るとき: "snap-zoom" / "punch" / "zoom-in" / "impact" / "lines" に "x", "y"（顔の位置。画面に対する割合 0〜1）を書くと、そこへ向かって寄る（集中線はそこへ集まる）。分からなければ省く（画面の真ん中）。');
+  L.push('- カットの切れ目（下の「映像の並び」の境目）には "zoom-trans"（切れ目の 0.15秒前〜0.15秒後）と "se": "whoosh" を付けるとテンポが出る。');
+  L.push('- 効果音: テロップにもエフェクトにも "se" を書くと、その start で鳴る。"seVolume"（0〜2、ふつう 1）。' + listKeys(SFX));
+  L.push('- 効果音の目安: 驚き・強調 "don"、ツッコミ・オチ "kaan"、爆発・大騒ぎ "boom"、発表 "dedon"、決め "chan"、場面転換 "whoosh" / "hyun"、テロップが出る "pop"、ひらめき "pico" / "kira"、正解 "pinpon"、不正解 "bubu"、落ち込み "zun"、とぼけ "boyon"。0.35秒以内に2つ重ねない。普通の字幕すべてには付けない（多すぎるとうるさい）。2〜4秒に1回くらいが目安。');
+  L.push('- 配信・ゲームの切り抜きでは、動画全体に出すタイトルを "kirinuki-title"（上の黒帯・2行。2行目の大事な言葉を {　} で赤に）にすると、それらしく見える。');
   if (vertical) {
     L.push('- ショート動画のコツ: 最初の1〜2秒に、続きを見たくなる一言（"hook" / "hook-red" スタイル）を置く。話し言葉の字幕は "short" か "karaoke"（読む所に色が付く）、大事な一語は "word-pop"。');
     L.push('- 会話は縦書きの吹き出し（"tate-bubble" / "tate-bubble-black"）、オチや拒否は "stamp-red" と effects の "grayout"（同じ start）で前の場面を灰色に沈めると効果的。動画全体に出すタイトルは "header-title"（start 0、end は動画の長さ）。');
@@ -2148,6 +2226,7 @@ function buildAiPrompt(p, request, opts = {}) {
   L.push('- "style": スタイル名（下の一覧から。省くと "default"）');
   L.push(`- "position": 置く場所。${listKeys(POSITIONS)}（省くとスタイルの既定）`);
   L.push('- "x", "y": 自由な位置（画面に対する割合 0〜1、テロップの中心）。position より優先');
+  L.push('- "se": 出るときに鳴らす効果音の名前（下の「迫力の出し方」）、"seVolume": 大きさ 0〜2');
   L.push(`- "animIn" / "animOut": 登場・退場の動き。${listKeys(ANIMATIONS)}`);
   L.push(`- "loop": 表示中ずっと続く動き。${listKeys(LOOPS)}`);
   L.push('- 見た目をその1枚だけ変えたいときは、下の「スタイルの項目」をテロップに直接書けます（例: "color": "#ff0000", "size": 90）');
@@ -2175,6 +2254,8 @@ function buildAiPrompt(p, request, opts = {}) {
   L.push('- ブラー・モザイクを一部だけにかけるとき: "x", "y", "w", "h"（画面に対する割合 0〜1。左上が x,y）');
   L.push('- 拍に合わせるもの（拍で〜）: "sync" = "beat"（表拍） / "offbeat"（裏拍） / "both"');
   L.push('- "color": フラッシュなどの色（省略可）');
+  L.push('- 顔などに寄るもの（"snap-zoom" "punch" "zoom-in" "zoom-out" "impact" "lines"）: "x", "y" = 寄る先（画面に対する割合 0〜1）');
+  L.push('- "se": 効果音の名前（start で鳴る）、"seVolume": 大きさ');
   L.push('- type の一覧: ' + Object.entries(EFFECTS).map(([k, v]) => `"${k}"=${v.label}${v.desc ? '（' + v.desc + '）' : ''}`).join(', '));
   L.push('');
   L.push('## この動画の情報');
@@ -2217,10 +2298,10 @@ function buildAiPrompt(p, request, opts = {}) {
     telops: [
       { start: 0.5, end: 3.0, text: '今日は\nカレーを作ります', style: 'title', position: 'center' },
       { start: 3.2, end: 5.0, text: 'まずは玉ねぎ', style: 'default' },
-      { start: 5.0, end: 6.2, text: 'カーン！', style: 'kaan', position: 'upper' },
-      { start: 6.5, end: 9.0, text: 'え、多くない？', style: 'bubble', position: 'top-right' },
+      { start: 5.0, end: 6.2, text: 'カーン！', style: 'kaan', position: 'upper', se: 'kaan' },
+      { start: 6.5, end: 8.0, text: 'え、多くない？', style: 'react-red', se: 'don' },
     ],
-    effects: [{ type: 'impact', start: 5.0, end: 5.8 }, { type: 'sparkle', start: 6.5, end: 9.0, strength: 0.7 }],
+    effects: [{ type: 'impact', start: 5.0, end: 5.8 }, { type: 'snap-zoom', start: 6.5, end: 7.6, x: 0.5, y: 0.35 }, { type: 'lines', start: 6.5, end: 7.6, x: 0.5, y: 0.35 }, { type: 'zoom-trans', start: 2.85, end: 3.15, se: 'whoosh' }],
   }, null, 1));
   L.push('```');
   L.push('');
@@ -2703,6 +2784,20 @@ function applyCamera(ctx, p, cam) {
 function drawFit(ctx, v, W, H, clip, baseFilter, sr) {
   if (!v.w || !v.h) return;
   const k = Math.min(W, H) / 1080;
+  if (clip.fit === 'split') {
+    // 上下に分ける: 上 = 映像全体（拡大・位置を使う）、下 = 顔（ワイプ）の部分を大きく
+    const th = Math.round(H * clamp(clip.splitRatio || 0.58, 0.3, 0.8)), bh = H - th;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, th); ctx.clip();
+    drawFit(ctx, v, W, th, { fit: 'cover', zoom: clip.zoom, panX: clip.panX, panY: clip.panY }, baseFilter, null);
+    ctx.restore();
+    const R = camRect(clip), sx = R[0] * v.w, sy = R[1] * v.h, sw = Math.max(1, R[2] * v.w), sh = Math.max(1, R[3] * v.h);
+    const s = Math.max(W / sw, bh / sh), dw = sw * s, dh = sh * s;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, th, W, bh); ctx.clip();
+    ctx.drawImage(v.el, sx, sy, sw, sh, (W - dw) / 2, th + (bh - dh) / 2, dw, dh);
+    ctx.restore();
+    ctx.fillStyle = '#000'; ctx.fillRect(0, th - 4 * k, W, 8 * k);   // 境目の線
+    return;
+  }
   if (clip.fit === 'safe') {
     // 大事な画面: セーフゾーン（なければ画面）の中に全体を収め、周りはぼかした同じ映像で埋める
     const A = sr ? { x: sr[0] * W, y: sr[1] * H, w: (sr[2] - sr[0]) * W, h: (sr[3] - sr[1]) * H } : { x: 0, y: 0, w: W, h: H };
@@ -2756,9 +2851,11 @@ function drawFrame(ctx, p, t, getVisual, scale, tmpCanvas, opts = {}) {
   const boxes = [];
   ctx.save();
   applyCamera(ctx, p, cam);
-  // 挿絵を先に、文字を後に描く（字幕・注釈が挿絵の下に隠れないように）
+  // 挿絵を先に、文字を後に描く（字幕・注釈が挿絵の下に隠れないように）。固定タイトル（pinned）はカメラの外で最後に
+  const pinned = [];
   for (const tl of [...p.telops.filter(x => x.media), ...p.telops.filter(x => !x.media)]) {
     if (t >= tl.start && t < tl.end) {
+      if (resolveTelop(p, tl).pinned) { pinned.push(tl); continue; }
       const tf = telopFilterAt(p, t, tl);
       if (tf) { ctx.save(); ctx.filter = tf; }
       const b = drawTelop(ctx, p, tl, t, undefined, cam, opts.imageFor);
@@ -2768,6 +2865,10 @@ function drawFrame(ctx, p, t, getVisual, scale, tmpCanvas, opts = {}) {
   }
   ctx.restore();
   drawOverlayEffects(ctx, p, t);
+  for (const tl of pinned) {
+    const b = drawTelop(ctx, p, tl, t, undefined, null, opts.imageFor);
+    if (b && opts.collectBoxes) boxes.push(Object.assign({ id: tl.id }, b));
+  }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   return boxes;
 }
@@ -3002,6 +3103,14 @@ async function mixProjectAudio(p, sampleRate, onStep) {
     src.start(a.start, a.in, len2);
     any = true;
   }
+  for (const ev of sfxEvents(p)) {
+    if (ev.t >= dur) continue;
+    const src = ctx.createBufferSource(); src.buffer = sfxBuffer(ctx, ev.name);
+    const g = ctx.createGain(); g.gain.value = SFX_GAIN * ev.gain;
+    src.connect(g).connect(ctx.destination);
+    src.start(ev.t);
+    any = true;
+  }
   if (!any) return null;
   onStep && onStep('音声を合成中…');
   return ctx.startRendering();
@@ -3198,7 +3307,7 @@ function safeZoneIssues(p, ctx) {
     for (const t of telopSampleTimes(tl, p.canvas.fps)) {
       ctx.save();
       let b;
-      const cam = cameraAt(p, t);
+      const cam = resolveTelop(p, tl).pinned ? { dx: 0, dy: 0, rot: 0, scale: 1 } : cameraAt(p, t);
       try { b = drawTelop(ctx, p, tl, t, undefined, cam); } finally { ctx.restore(); }
       if (!b) continue;
       if (b.flowing || b.free) { worst = null; break; }   // 流れるコメントと、飾りにした挿絵は対象外
@@ -3220,6 +3329,433 @@ function lengthNote(p) {
   if (d > 180) return `長さ ${fmtTime(d, 1)}：YouTube ショートの上限（3分）を超えています。`;
   if (d > 60) return `長さ ${fmtTime(d, 1)}：60秒を超えています（TikTok・リールは投稿できますが、短いほど最後まで見られやすくなります）。`;
   return '';
+}
+
+/* ---- 15_sfx.js ---- */
+/* 15_sfx.js — 効果音（SE）。音のファイルは使わず、その場で音を合成する（通信なし・著作権の心配なし）
+ *
+ * テロップとエフェクトに se: "don" のように書くと、その項目の始まりで鳴る。seVolume（0〜2、既定 1）で大きさ。
+ * synthSfx(name, sampleRate) は決まった音（毎回同じ波形）を Float32Array で返す。乱数は自前の決まった列を使う。
+ */
+
+const SFX = {
+  don: { label: 'ドン（重い衝撃）', dur: 0.9 },
+  kaan: { label: 'カーン（金属）', dur: 1.6 },
+  boom: { label: 'ドカーン（爆発）', dur: 1.8 },
+  dedon: { label: 'デデン（発表）', dur: 1.1 },
+  chan: { label: 'ジャン！（決め）', dur: 0.9 },
+  whoosh: { label: 'シュッ（場面転換）', dur: 0.5 },
+  hyun: { label: 'ヒュン（素早く）', dur: 0.25 },
+  pop: { label: 'ポン（出てくる）', dur: 0.18 },
+  pico: { label: 'ピコン（ひらめき・通知）', dur: 0.3 },
+  kira: { label: 'キラーン（光る）', dur: 1.2 },
+  pinpon: { label: 'ピンポン（正解）', dur: 1.0 },
+  bubu: { label: 'ブブー（不正解）', dur: 0.75 },
+  zun: { label: 'ズーン（落ち込む）', dur: 1.5 },
+  boyon: { label: 'ボヨヨン（とぼけ）', dur: 0.8 },
+  glitch: { label: 'ザザッ（ノイズ）', dur: 0.35 },
+  shutter: { label: 'カシャ（シャッター）', dur: 0.22 },
+};
+const SFX_NAMES = Object.keys(SFX);
+
+/** 決まった乱数の列（-1〜1）。同じ seed なら同じ列 */
+function sfxNoise(seed) {
+  let s = (seed * 2654435761) >>> 0 || 1;
+  return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 2147483648 - 1; };
+}
+
+/** 2次のフィルター（ローパス・ハイパス・バンドパス）。f は毎サンプル変えてよい */
+function sfxFilter(type, sr) {
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  return (x, f, q = 0.8) => {
+    const w = 2 * Math.PI * Math.min(f, sr * 0.45) / sr, cs = Math.cos(w), al = Math.sin(w) / (2 * q);
+    let b0, b1, b2;
+    if (type === 'lp') { b0 = (1 - cs) / 2; b1 = 1 - cs; b2 = b0; }
+    else if (type === 'hp') { b0 = (1 + cs) / 2; b1 = -(1 + cs); b2 = b0; }
+    else { b0 = al; b1 = 0; b2 = -al; }
+    const a0 = 1 + al, a1 = -2 * cs, a2 = 1 - al;
+    const y = (b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+    x2 = x1; x1 = x; y2 = y1; y1 = y;
+    return y;
+  };
+}
+
+/** 効果音を合成する。戻り値: Float32Array（モノラル、-1〜1） */
+function synthSfx(name, sr = 48000) {
+  const def = SFX[name];
+  if (!def) return new Float32Array(0);
+  const n = Math.ceil(def.dur * sr), out = new Float32Array(n);
+  const rnd = sfxNoise(strSeed(name));
+  const TAU = Math.PI * 2;
+  const env = (t, a, d) => (t < a ? t / a : Math.exp(-(t - a) / d));
+  // ピッチが変わるサイン波（位相をためる）
+  const osc = () => { let ph = 0; return (f, shape = 'sin') => { ph += f / sr; ph -= Math.floor(ph); if (shape === 'sq') return ph < 0.5 ? 1 : -1; if (shape === 'saw') return ph * 2 - 1; if (shape === 'tri') return 1 - 4 * Math.abs(ph - 0.5); return Math.sin(ph * TAU); }; };
+  const hit = (o, f0, f1, k, t) => o(f1 + (f0 - f1) * Math.exp(-t * k));   // 高い音から低い音へすっと下がる
+  switch (name) {
+    case 'don': {
+      const o = osc(), lp = sfxFilter('lp', sr);
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        const body = hit(o, 150, 42, 14, t) * env(t, 0.003, 0.28);
+        const click = lp(rnd(), 1800) * env(t, 0.0005, 0.012);
+        out[i] = Math.tanh((body * 1.6 + click * 0.8) * 1.4) * 0.9;
+      }
+      break;
+    }
+    case 'kaan': {
+      const fs = [523, 1291, 2083, 2917, 3712], ds = [1.1, 0.7, 0.5, 0.35, 0.25], os = fs.map(osc);
+      const hp = sfxFilter('hp', sr);
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        let s = 0;
+        for (let j = 0; j < fs.length; j++) s += os[j](fs[j] * (1 + 0.002 * Math.sin(t * 30))) * Math.exp(-t / ds[j]) / (j + 1.4);
+        s += hp(rnd(), 3000) * env(t, 0.0005, 0.02) * 0.6;
+        out[i] = Math.tanh(s * 1.3) * 0.75;
+      }
+      break;
+    }
+    case 'boom': {
+      const o = osc(), lp = sfxFilter('lp', sr), lp2 = sfxFilter('lp', sr);
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        const rumble = lp(rnd(), 2400 * Math.exp(-t * 3) + 120) * env(t, 0.004, 0.55);
+        const sub = hit(o, 90, 28, 4, t) * env(t, 0.01, 0.6);
+        const crack = lp2(rnd(), 6000) * env(t, 0.0005, 0.03);
+        out[i] = Math.tanh(rumble * 2.2 + sub * 1.4 + crack * 0.7) * 0.9;
+      }
+      break;
+    }
+    case 'dedon': {
+      // 「デ」「デン」の2打。低いドラム＋和音のスタブ
+      const hits = [[0, 0.16], [0.26, 0.6]];
+      const notes = [65.4, 98, 130.8, 155.6];
+      const os = notes.map(osc), ods = hits.map(() => osc()), lp = sfxFilter('lp', sr);
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        let s = 0;
+        for (let k = 0; k < hits.length; k++) {
+          const [h, d] = hits[k];
+          if (t < h) continue;
+          const u = t - h;
+          s += hit(ods[k], 140, 45, 16, u) * env(u, 0.003, d * 0.6) * 1.2;
+        }
+        let chord = 0;
+        for (let j = 0; j < notes.length; j++) chord += os[j](notes[j] * 2, 'saw');
+        const g = (t >= 0.26 ? env(t - 0.26, 0.005, 0.35) : env(t, 0.005, 0.1)) * 0.22;
+        s += lp(chord, 1400) * g;
+        out[i] = Math.tanh(s * 1.3) * 0.85;
+      }
+      break;
+    }
+    case 'chan': {
+      const notes = [261.6, 329.6, 392, 523.3], os = notes.map(osc), lp = sfxFilter('lp', sr), hp = sfxFilter('hp', sr);
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        let c = 0;
+        for (let j = 0; j < notes.length; j++) c += os[j](notes[j] * (1 + 0.003 * j), 'saw');
+        const crash = hp(rnd(), 5000) * env(t, 0.001, 0.25);
+        out[i] = Math.tanh(lp(c, 3200 * Math.exp(-t * 2) + 500) * env(t, 0.004, 0.3) * 0.5 + crash * 0.5) * 0.85;
+      }
+      break;
+    }
+    case 'whoosh':
+    case 'hyun': {
+      const bp = sfxFilter('bp', sr), bp2 = sfxFilter('bp', sr), L = def.dur;
+      const hiF = name === 'hyun' ? 4200 : 2600;
+      for (let i = 0; i < n; i++) {
+        const t = i / sr, u = t / L;
+        const bell = Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.1)), 2);
+        const f = 350 + hiF * Math.pow(Math.sin(Math.PI * u), 1.5);
+        const x = rnd();
+        out[i] = (bp(x, f, 1.2) * 1.8 + bp2(x, f * 1.9, 2) * 0.7) * bell * 0.9;
+      }
+      break;
+    }
+    case 'pop': {
+      const o = osc();
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        out[i] = o(420 + 900 * (1 - Math.exp(-t * 60))) * env(t, 0.002, 0.04) * 0.8;
+      }
+      break;
+    }
+    case 'pico': {
+      const o = osc();
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        const f = t < 0.075 ? 1318.5 : 1975.5, u = t < 0.075 ? t : t - 0.075;
+        out[i] = (o(f, 'tri') * 0.8 + o(f) * 0.2) * env(u, 0.002, t < 0.075 ? 0.05 : 0.08) * 0.55;
+      }
+      break;
+    }
+    case 'kira': {
+      const fs = [2093, 2637, 3136, 4186, 5274], os = fs.map(osc);
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        let s = 0;
+        for (let j = 0; j < fs.length; j++) { const u = t - j * 0.055; if (u > 0) s += os[j](fs[j]) * env(u, 0.002, 0.35) * (1 + 0.3 * Math.sin(u * 45)); }
+        out[i] = s * 0.22;
+      }
+      break;
+    }
+    case 'pinpon': {
+      const o1 = osc(), o2 = osc();
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        let s = o1(1318.5) * env(t, 0.002, 0.22) + (t > 0.22 ? o2(1046.5) * env(t - 0.22, 0.002, 0.35) : 0);
+        out[i] = s * 0.45;
+      }
+      break;
+    }
+    case 'bubu': {
+      const o = osc(), lp = sfxFilter('lp', sr);
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        const on = t < 0.22 || (t > 0.3 && t < 0.7) ? 1 : 0;
+        out[i] = lp(o(155, 'sq') + 0.5 * Math.sin(t * TAU * 310), 2200) * on * Math.min(1, (0.7 - t) * 30) * 0.4;
+      }
+      break;
+    }
+    case 'zun': {
+      const o = osc(), o2 = osc(), lp = sfxFilter('lp', sr);
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        const f = 110 * Math.pow(0.5, t / 1.2);
+        out[i] = Math.tanh(lp(o(f, 'saw') + o2(f * 1.01, 'saw'), 600) * env(t, 0.01, 0.7) * 1.6) * 0.7;
+      }
+      break;
+    }
+    case 'boyon': {
+      const o = osc();
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        const f = 190 + 110 * Math.sin(t * TAU * 11) * Math.exp(-t * 2.5) + 60 * Math.exp(-t * 6);
+        out[i] = o(f) * env(t, 0.004, 0.3) * 0.8;
+      }
+      break;
+    }
+    case 'glitch': {
+      const hp = sfxFilter('hp', sr);
+      let hold = 0, v = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        const block = Math.floor(t * 40);
+        const gate = ((block * 2654435761) >>> 0) % 7 < 4 ? 1 : 0.1;   // 決まった並びで途切れる
+        if (hold-- <= 0) { v = rnd(); hold = 6 + (block % 5) * 4; }   // ビットクラッシュ風
+        out[i] = hp(v, 400) * gate * env(t, 0.002, 0.18) * 0.6;
+      }
+      break;
+    }
+    case 'shutter': {
+      const hp = sfxFilter('hp', sr), bp = sfxFilter('bp', sr);
+      for (let i = 0; i < n; i++) {
+        const t = i / sr, x = rnd();
+        const a = hp(x, 2500) * env(t, 0.0005, 0.012), b = t > 0.07 ? bp(x, 1800, 1.5) * env(t - 0.07, 0.0005, 0.03) * 1.5 : 0;
+        out[i] = (a + b) * 0.7;
+      }
+      break;
+    }
+  }
+  // 大きさをそろえる（一番大きい所を 0.85 に）
+  let pk = 0;
+  for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(out[i]));
+  if (pk > 1e-6) { const g = Math.min(2, 0.85 / pk); for (let i = 0; i < n; i++) out[i] *= g; }
+  // 頭と終わりのプツッという音を防ぐ
+  const fadeN = Math.min(n, Math.round(sr * 0.006));
+  for (let i = 0; i < fadeN; i++) out[n - 1 - i] *= i / fadeN;
+  return out;
+}
+
+/** 鳴らす効果音の一覧（タイムラインの秒）: [{ t, name, gain }] */
+function sfxEvents(p) {
+  const ev = [];
+  for (const list of [p.telops, p.effects]) for (const it of list) if (it.se && SFX[it.se]) ev.push({ t: it.start, name: it.se, gain: isNum(it.seVolume) ? it.seVolume : 1, id: it.id });
+  return ev.sort((a, b) => a.t - b.t);
+}
+
+/** 効果音の項目を読むとき（normalize から呼ぶ）。正しくない名前は消して知らせる */
+function normalizeSe(raw, item, w, where) {
+  if (raw.se === undefined || raw.se === '' || raw.se === null || raw.se === 'none') return;
+  if (SFX[raw.se]) item.se = raw.se;
+  else { w.push(`${where}: 効果音 "${raw.se}" はないので外しました`); return; }
+  if (raw.seVolume !== undefined) item.seVolume = clamp(num(raw.seVolume, 1), 0, 2);
+}
+
+/** 効果音の AudioBuffer（同じ音・同じサンプルレートは作り直さない） */
+const _sfxBufs = new Map();
+function sfxBuffer(ac, name) {
+  const key = name + '@' + ac.sampleRate;
+  if (_sfxBufs.has(key)) return _sfxBufs.get(key);
+  const data = synthSfx(name, ac.sampleRate);
+  const b = ac.createBuffer(1, Math.max(1, data.length), ac.sampleRate);
+  b.getChannelData(0).set(data);
+  _sfxBufs.set(key, b);
+  return b;
+}
+/** 効果音の大きさの基準（映像の声やBGMに負けず、うるさすぎない） */
+const SFX_GAIN = 0.7;
+
+/* ---------- プレビューで鳴らす ---------- */
+const SfxPlayer = {
+  ac: null,
+  last: -1,
+  ensure() {
+    if (!this.ac) { try { this.ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) { return null; } }
+    if (this.ac.state === 'suspended') this.ac.resume().catch(() => {});
+    return this.ac;
+  },
+  /** 名前の音を今すぐ鳴らす（試し聞き） */
+  play(name, gain = 1, offset = 0) {
+    const ac = this.ensure();
+    if (!ac || !SFX[name]) return;
+    const src = ac.createBufferSource(); src.buffer = sfxBuffer(ac, name);
+    const g = ac.createGain(); g.gain.value = SFX_GAIN * gain;
+    src.connect(g).connect(ac.destination);
+    src.start(0, Math.max(0, offset));
+  },
+  /** 再生中、前に呼んだ時刻から t までに始まる効果音を鳴らす */
+  tick(p, t) {
+    if (this.last < 0 || t < this.last || t - this.last > 0.5) { this.last = t; return; }
+    for (const ev of sfxEvents(p)) if (ev.t > this.last && ev.t <= t) this.play(ev.name, ev.gain, t - ev.t);
+    this.last = t;
+  },
+  /** 再生を始めたとき: 始めた位置の少し前に始まった効果音は途中から鳴らす */
+  start(p, t) {
+    this.ensure();
+    for (const ev of sfxEvents(p)) if (ev.t <= t && t - ev.t < 0.15) this.play(ev.name, ev.gain, t - ev.t);
+    this.last = t;
+  },
+  stop() { this.last = -1; },
+};
+
+/* ---- 16_hype.js ---- */
+/* 16_hype.js — 迫力を足す（リアクション演出・カットの切れ目・効果音のおまかせ）
+ *
+ * どれもプロジェクト p を書き換える純粋な処理（画面は触らない）。元に戻すは呼ぶ側の commit() に任せる。
+ */
+
+/** ワンタッチのリアクション。telop … 出すテロップ、fx … 一緒に置くエフェクト（len は長さ秒） */
+const REACTIONS = {
+  surprise: { label: '😲 驚き', len: 1.2, telop: { text: 'えっ！？', style: 'react-red', se: 'don' }, fx: [{ type: 'snap-zoom', len: 0.9 }, { type: 'lines', len: 0.9 }] },
+  shout: { label: '😱 叫び・大騒ぎ', len: 1.3, telop: { text: 'うわああ！', style: 'scream', se: 'boom' }, fx: [{ type: 'impact', len: 0.8 }, { type: 'speed', len: 1.2 }] },
+  tsukkomi: { label: '🤚 ツッコミ', len: 1.1, telop: { text: 'なんでやねん！', style: 'tsukkomi', se: 'kaan' }, fx: [{ type: 'punch', len: 0.7 }] },
+  idea: { label: '💡 ひらめき・発見', len: 1.4, telop: { text: 'そういうこと！', style: 'short-yellow', se: 'kira' }, fx: [{ type: 'sparkle', len: 1.4 }, { type: 'zoom-in', len: 1.4 }] },
+  reveal: { label: '🎉 発表・結果', len: 1.6, telop: { text: '結果は…！', style: 'kaan', se: 'dedon' }, fx: [{ type: 'bars', len: 1.6 }, { type: 'flash', len: 0.35 }] },
+  fail: { label: '😞 がっかり・オチ', len: 1.6, telop: { text: 'ズーン…', style: 'stamp-red', se: 'zun' }, fx: [{ type: 'grayout', len: 1.6 }, { type: 'zoom-out', len: 1.6 }] },
+  correct: { label: '⭕ 正解', len: 1.2, telop: { text: '正解！', style: 'word-pop', se: 'pinpon' }, fx: [{ type: 'confetti', len: 1.5 }] },
+  wrong: { label: '❌ 不正解', len: 1.2, telop: { text: '残念！', style: 'stamp-red', se: 'bubu' }, fx: [{ type: 'mono', len: 1.2 }, { type: 'shake', len: 0.6 }] },
+  glitch: { label: '📺 ノイズ・バグ', len: 0.8, telop: null, fx: [{ type: 'rgb-shift', len: 0.6, se: 'glitch' }, { type: 'invert', len: 0.25 }] },
+};
+
+/**
+ * 時刻 t にリアクションを置く。戻り値: 置いたテロップの id（テロップがないものはエフェクトの id）
+ * opt.text … テロップの文字を変える。opt.x, opt.y … 寄る先（顔など。0〜1）
+ */
+function addReaction(p, t, kind, opt = {}) {
+  const r = REACTIONS[kind];
+  if (!r) return null;
+  const d = projectDuration(p);
+  const start = r3(clamp(t, 0, Math.max(0, d - MIN_LEN)));
+  const endOf = len => r3(Math.max(start + MIN_LEN, d > 0 ? Math.min(d, start + len) : start + len));
+  let firstId = null;
+  for (const f of r.fx) {
+    if (!f.len) continue;
+    const e = { id: nextId('e', p.effects), type: f.type, start, end: endOf(f.len), strength: 1 };
+    if (EFFECTS[f.type].focus && isNum(opt.x) && isNum(opt.y)) { e.x = r3(opt.x); e.y = r3(opt.y); }
+    if (f.se) e.se = f.se;
+    p.effects.push(e);
+    firstId = firstId || e.id;
+  }
+  if (r.telop) {
+    const tl = { id: nextId('t', p.telops), start, end: endOf(r.len), text: opt.text || r.telop.text, style: r.telop.style };
+    if (r.telop.se) tl.se = r.telop.se;
+    p.telops.push(tl);
+    p.telops.sort((a, b) => a.start - b.start);
+    return tl.id;
+  }
+  return firstId;
+}
+
+/** カットの切れ目（クリップのつなぎ目）の時刻 */
+function cutPoints(p) {
+  const L = layoutClips(p);
+  return L.slice(1).map(l => l.start).filter(t => t > 0.05);
+}
+
+/**
+ * カットの切れ目に場面転換の演出（ズーム＋シュッ）を付ける。すでに切れ目に演出があるところは飛ばす。
+ * style: 'zoom'（ズームで場面転換）/ 'flash'（白く光る）/ 'glitch'（ノイズ）。戻り値: 付けた数
+ */
+function addCutTransitions(p, style = 'zoom') {
+  const near = t => p.effects.some(e => ['zoom-trans', 'flash', 'rgb-shift', 'impact'].includes(e.type) && Math.abs(e.start - t) < 0.4 + (e.end - e.start));
+  let n = 0;
+  const times = sfxEvents(p).map(e => e.t);
+  for (const c of cutPoints(p)) {
+    if (near(c)) continue;
+    const before = p.effects.length;
+    if (style === 'flash') p.effects.push({ id: nextId('e', p.effects), type: 'flash', start: r3(c), end: r3(c + 0.3), strength: 0.8, se: 'hyun' });
+    else if (style === 'glitch') p.effects.push({ id: nextId('e', p.effects), type: 'rgb-shift', start: r3(Math.max(0, c - 0.12)), end: r3(c + 0.18), strength: 1.2, se: 'glitch' });
+    else p.effects.push({ id: nextId('e', p.effects), type: 'zoom-trans', start: r3(Math.max(0, c - 0.16)), end: r3(c + 0.16), strength: 1, se: 'whoosh' });
+    // 近くでほかの効果音が鳴るなら、音は付けない（重なると聞き分けられない）
+    const e = p.effects[before];
+    if (times.some(x => Math.abs(x - e.start) < 0.35)) delete e.se; else times.push(e.start);
+    n++;
+  }
+  p.effects.sort((a, b) => a.start - b.start);
+  return n;
+}
+
+/** スタイル・エフェクトに合う効果音（おまかせで付けるとき） */
+const AUTO_SE = {
+  style: { kaan: 'kaan', 'word-pop': 'don', 'stamp-red': 'don', 'react-red': 'don', scream: 'boom', tsukkomi: 'kaan', hook: 'chan', 'short-yellow': 'pop', 'kirinuki-title': null },
+  effect: { impact: 'don', 'snap-zoom': 'don', 'zoom-trans': 'whoosh', sparkle: 'kira', grayout: 'zun', invert: 'glitch', 'rgb-shift': 'glitch', flash: 'hyun', confetti: 'pinpon' },
+};
+
+/**
+ * 効果音が付いていない演出に、合う効果音を付ける。近すぎる所（0.35秒以内に別の効果音）は付けない。戻り値: 付けた数
+ */
+function autoSfx(p) {
+  const times = sfxEvents(p).map(e => e.t);
+  const busy = t => times.some(x => Math.abs(x - t) < 0.35);
+  const cand = [];
+  for (const tl of p.telops) {
+    if (tl.se || tl.media) continue;
+    const name = AUTO_SE.style[tl.style];
+    if (name) cand.push({ it: tl, name, pri: 1 });
+  }
+  for (const e of p.effects) {
+    if (e.se) continue;
+    const name = AUTO_SE.effect[e.type];
+    if (name) cand.push({ it: e, name, pri: 0 });
+  }
+  // テロップの音を先に（言葉に合う音のほうが大事）、同じなら早い順
+  cand.sort((a, b) => b.pri - a.pri || a.it.start - b.it.start);
+  let n = 0;
+  for (const c of cand) {
+    if (busy(c.it.start)) continue;
+    c.it.se = c.name; times.push(c.it.start); n++;
+  }
+  return n;
+}
+
+/**
+ * おまかせで迫力を足す: 切れ目の場面転換、目立つテロップへのズーム、効果音。
+ * 戻り値: { trans, zooms, se }
+ */
+function hypeUp(p) {
+  const trans = addCutTransitions(p, 'zoom');
+  let zooms = 0;
+  const loud = ['word-pop', 'kaan', 'stamp-red', 'react-red', 'scream', 'tsukkomi'];
+  for (const tl of p.telops) {
+    if (!loud.includes(tl.style)) continue;
+    const has = p.effects.some(e => EFFECTS[e.type].cat === 'カメラ' && e.start < tl.start + 0.2 && e.end > tl.start);
+    if (has) continue;
+    p.effects.push({ id: nextId('e', p.effects), type: 'punch', start: tl.start, end: r3(Math.min(tl.end, tl.start + 0.8)), strength: 1 });
+    zooms++;
+  }
+  p.effects.sort((a, b) => a.start - b.start);
+  const se = autoSfx(p);
+  return { trans, zooms, se };
 }
 
 /* ---- 20_app.js ---- */
@@ -3686,12 +4222,14 @@ const Player = {
     this.playing = true; this.t0 = S.t; this.n0 = performance.now();
     $('bPlay').textContent = '❚❚';
     this.sync(true);
+    SfxPlayer.start(S.p, S.t);
     const loop = () => {
       if (!this.playing) return;
       const dd = projectDuration(S.p);
       S.t = this.t0 + (performance.now() - this.n0) / 1000;
       if (S.t >= dd) { S.t = dd; this.pause(); return; }
       this.sync(false);
+      SfxPlayer.tick(S.p, S.t);
       drawPreview(); updatePlayhead(true); updateTimecode();
       this.raf = requestAnimationFrame(loop);
     };
@@ -3701,12 +4239,13 @@ const Player = {
     this.playing = false;
     cancelAnimationFrame(this.raf);
     pauseAllMedia();
+    SfxPlayer.stop();
     $('bPlay').textContent = '▶';
     this.refresh();
   },
   seek(t) {
     S.t = clamp(t, 0, projectDuration(S.p));
-    if (this.playing) { this.t0 = S.t; this.n0 = performance.now(); this.sync(true); }
+    if (this.playing) { this.t0 = S.t; this.n0 = performance.now(); this.sync(true); SfxPlayer.last = S.t; }
     this.refresh();
   },
   step(frames) { this.pause(); this.seek(Math.round(S.t * S.p.canvas.fps + frames) / S.p.canvas.fps); },
@@ -3767,7 +4306,7 @@ function setupPreviewInteraction() {
     if (e.buttons) return;
     const pt = previewPoint(e);
     const f = S.sel && findItem(S.p, S.sel);
-    const regionMode = f && f.kind === 'effect' && EFFECTS[f.item.type].region;
+    const regionMode = f && f.kind === 'effect' && (EFFECTS[f.item.type].region || EFFECTS[f.item.type].focus);
     const overTelop = previewBoxes.some(b => Math.abs(pt.x - b.cx) < b.w / 2 && Math.abs(pt.y - b.cy) < b.h / 2);
     c.classList.toggle('can-region', !!regionMode);
     c.classList.toggle('can-drag', !regionMode && overTelop);
@@ -3778,6 +4317,11 @@ function setupPreviewInteraction() {
     const pt = previewPoint(e), W = S.p.canvas.width, H = S.p.canvas.height;
     const f = S.sel && findItem(S.p, S.sel);
     const before = snapshot();
+    if (f && f.kind === 'effect' && EFFECTS[f.item.type].focus) {
+      // 寄る先（顔など）をクリックで決める
+      editSel(x => { x.x = r3(clamp(pt.x / W, 0, 1)); x.y = r3(clamp(pt.y / H, 0, 1)); });
+      return;
+    }
     if (f && f.kind === 'effect' && EFFECTS[f.item.type].region) {
       // 範囲を描く
       const id = f.item.id;
@@ -3875,13 +4419,13 @@ function renderTimeline() {
   const tr = assignRows(p.telops, x => x.start, x => x.end);
   for (const t of p.telops) {
     const st = getStyle(p, t.style);
-    lanes.telop.append(tlItem('telop', t.id, t.start * z, (t.end - t.start) * z, 4 + tr.of.get(t.id) * ROW_H, `${t.media ? '🖼 ' : ''}${t.text.replace(/\n/g, ' ')}　[${st.label}]`));
+    lanes.telop.append(tlItem('telop', t.id, t.start * z, (t.end - t.start) * z, 4 + tr.of.get(t.id) * ROW_H, `${t.se ? '🔊 ' : ''}${t.media ? '🖼 ' : ''}${stripMarks(t.text).replace(/\n/g, ' ')}　[${st.label}]`));
   }
   // エフェクト
   const er = assignRows(p.effects, x => x.start, x => x.end);
   for (const e of p.effects) {
     const ef = EFFECTS[e.type];
-    lanes.effect.append(tlItem('effect', e.id, e.start * z, (e.end - e.start) * z, 4 + er.of.get(e.id) * ROW_H, (ef ? ef.label : e.type) + (e.sync ? `（${{ beat: '表拍', offbeat: '裏拍', both: '表裏' }[e.sync]}）` : '')));
+    lanes.effect.append(tlItem('effect', e.id, e.start * z, (e.end - e.start) * z, 4 + er.of.get(e.id) * ROW_H, (e.se ? '🔊 ' : '') + (ef ? ef.label : e.type) +(e.sync ? `（${{ beat: '表拍', offbeat: '裏拍', both: '表裏' }[e.sync]}）` : '')));
   }
   // 映像
   for (const l of layoutClips(p)) {
@@ -4215,6 +4759,15 @@ function timingRows(it) {
   ];
 }
 
+/** 効果音を選ぶ行（テロップ・エフェクト共通）。始まりで鳴る */
+function seRow(it) {
+  const opts = [{ value: '', label: 'なし' }, ...SFX_NAMES.map(n => ({ value: n, label: SFX[n].label }))];
+  const sel = selectBox(opts, it.se || '', v => { editSel(x => { if (v) x.se = v; else { delete x.se; delete x.seVolume; } }); if (v) SfxPlayer.play(v, isNum(it.seVolume) ? it.seVolume : 1); });
+  const rows = [row('効果音', sel, h('button', { class: 'small', title: '試しに鳴らす', disabled: !it.se || null, onclick: () => SfxPlayer.play(it.se, isNum(it.seVolume) ? it.seVolume : 1) }, '▶'))];
+  if (it.se) rows.push(row('音の大きさ', ...rangeBox(isNum(it.seVolume) ? it.seVolume : 1, 0, 2, 0.05, live('sev', (x, v) => { x.seVolume = r3(v); }), v => Math.round(v * 100) + '%')));
+  return rows;
+}
+
 /* ---------- テロップ ---------- */
 function renderTelopPanel(box, t) {
   const st = resolveTelop(S.p, t);
@@ -4252,6 +4805,7 @@ function renderTelopPanel(box, t) {
       h('span', { class: 'muted small' }, '{　} で囲んだ言葉は強調の色になります')));
   }
   box.append(...timingRows(t));
+  box.append(...seRow(t));
 
   box.append(h('h3', {}, 'スタイル'));
   const cats = [...new Set(allStyleNames(S.p).map(n => (S.p.styles[n] && !STYLE_PRESETS[n]) ? '独自' : getStyle(S.p, n).cat || 'その他'))];
@@ -4326,6 +4880,12 @@ function renderEffectPanel(box, e) {
   box.append(h('p', { class: 'muted' }, ef.desc || ''));
   box.append(...timingRows(e));
   box.append(row('強さ', ...rangeBox(e.strength, 0, 3, 0.05, live('str', (x, v) => { x.strength = v; }))));
+  box.append(...seRow(e));
+  if (ef.focus) {
+    box.append(row('寄る先', h('span', { class: 'muted' }, isNum(e.x) ? `x ${Math.round(e.x * 100)}% / y ${Math.round(e.y * 100)}%` : '画面の真ん中'),
+      isNum(e.x) ? h('button', { class: 'small', onclick: () => editSel(x => { delete x.x; delete x.y; }) }, '真ん中に戻す') : null));
+    box.append(h('p', { class: 'muted' }, 'プレビューをクリックすると、そこ（顔など）に向かって寄ります。'));
+  }
   if (ef.beat) box.append(row('合わせる拍', selectBox([{ value: 'beat', label: '表拍' }, { value: 'offbeat', label: '裏拍' }, { value: 'both', label: '表拍と裏拍' }], e.sync || 'beat', v => editSel(x => { x.sync = v; }))));
   if (['flash', 'beat-flash', 'fade-black', 'sparkle', 'lines', 'snow', 'confetti', 'hearts', 'petals', 'impact'].includes(e.type)) {
     box.append(row('色', h('input', { type: 'color', value: toHex(e.color || (e.type === 'fade-black' || e.type === 'lines' ? '#000000' : '#ffffff')), onchange: ev => editSel(x => { x.color = ev.target.value; }) }),
@@ -4339,7 +4899,7 @@ function renderEffectPanel(box, e) {
   }
   box.append(h('h3', {}, '種類を変える'));
   const grid = h('div', { class: 'eff-grid' });
-  for (const [k, v] of Object.entries(EFFECTS)) grid.append(h('button', { class: k === e.type ? 'cur' : '', title: v.desc || '', onclick: () => editSel(x => { x.type = k; if (v.beat && !x.sync) x.sync = 'beat'; if (!v.beat) delete x.sync; }) }, `${v.label}`));
+  for (const [k, v] of Object.entries(EFFECTS)) grid.append(h('button', { class: k === e.type ? 'cur' : '', title: v.desc || '', onclick: () => editSel(x => { x.type = k; if (v.beat && !x.sync) x.sync = 'beat'; if (!v.beat) delete x.sync; if (!v.focus && !v.region) { delete x.x; delete x.y; } if (!v.region) { delete x.w; delete x.h; } }) }, `${v.label}`));
   box.append(grid);
 }
 
@@ -4359,11 +4919,20 @@ function renderClipPanel(box, c) {
     box.append(row('音量', ...rangeBox(c.volume, 0, 2, 0.05, live('vol', (x, v) => { x.volume = v; }), v => Math.round(v * 100) + '%')));
   }
   box.append(h('h3', {}, '画面への合わせ方'));
-  box.append(row('合わせ方', selectBox(opts(FIT_MODES), c.fit, v => editSel(x => { x.fit = v; }))));
+  box.append(row('合わせ方', selectBox(opts(FIT_MODES), c.fit, v => editSel(x => { x.fit = v; if (v === 'split') { if (!x.cam) x.cam = 'br'; if (!x.splitRatio) x.splitRatio = 0.58; } }))));
   box.append(row('拡大', ...rangeBox(c.zoom || 1, 1, 4, 0.01, live('zoom', (x, v) => { x.zoom = r3(v); }), v => Math.round(v * 100) + '%')));
   box.append(row('横の位置', ...rangeBox(c.panX || 0, -1, 1, 0.01, live('panX', (x, v) => { x.panX = r3(v); }), v => v === 0 ? '中央' : (v < 0 ? '左 ' : '右 ') + Math.round(Math.abs(v) * 100))));
   box.append(row('縦の位置', ...rangeBox(c.panY || 0, -1, 1, 0.01, live('panY', (x, v) => { x.panY = r3(v); }), v => v === 0 ? '中央' : (v < 0 ? '上 ' : '下 ') + Math.round(Math.abs(v) * 100))));
+  if (c.fit === 'split') {
+    const custom = Array.isArray(c.cam);
+    const spots = Object.entries(CAM_SPOTS).map(([value, s]) => ({ value, label: s.label }));
+    if (custom) spots.push({ value: 'custom', label: '指定した範囲' });
+    box.append(row('顔の場所', selectBox(spots, custom ? 'custom' : c.cam || 'br', v => editSel(x => { if (v !== 'custom') x.cam = v; }))));
+    box.append(row('上の大きさ', ...rangeBox(c.splitRatio || 0.58, 0.3, 0.8, 0.01, live('splitR', (x, v) => { x.splitRatio = r3(v); }), v => '画面の ' + Math.round(v * 100) + '%')));
+    box.append(h('p', { class: 'muted small' }, '元の映像のワイプ（配信者の顔）がある場所を選ぶと、下に大きく出ます。上の映像は「拡大」「横の位置」で見せる所を決めます。'));
+  }
   box.append(h('div', { class: 'row-btns' },
+    h('button', { class: 'small', title: '上にゲーム画面、下に配信者の顔（ワイプ）を大きく。切り抜き動画の定番', onclick: () => editSel(x => { x.fit = 'split'; if (!x.cam) x.cam = 'br'; if (!x.splitRatio) x.splitRatio = 0.58; x.zoom = 1; x.panX = 0; x.panY = 0; }) }, '上下に分ける（ゲーム＋顔）'),
     h('button', { class: 'small', title: '縦の画面に横の動画を置くとき、人物を大きく見せる', onclick: () => editSel(x => { x.fit = 'cover'; x.zoom = 1; x.panX = 0; x.panY = 0; }) }, '縦に切り抜く'),
     h('button', { class: 'small', onclick: () => editSel(x => { x.fit = 'blur'; x.zoom = 1; x.panX = 0; x.panY = 0; }) }, 'ぼかし背景'),
     h('button', { class: 'small', onclick: () => editSel(x => { x.zoom = 1; x.panX = 0; x.panY = 0; }) }, '位置を戻す')));
@@ -4442,6 +5011,26 @@ function renderSettings(box) {
   box.append(h('div', { class: 'row-btns' },
     h('button', { class: 'small', disabled: !p.clips.some(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }) || null,
       onclick: () => jetCut(S.p.clips.filter(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }).map(x => x.id)) }, '✂ 全部の動画の無音を詰める')));
+
+  // 迫力を足す: リアクション演出・切れ目の場面転換・効果音
+  box.append(h('h3', {}, '迫力を足す'));
+  const hasAny = p.clips.length || p.telops.length;
+  box.append(h('div', { class: 'row-btns' },
+    h('button', { class: 'small accent', disabled: !hasAny || null, title: 'カットの切れ目にズームとシュッ、目立つテロップにパンチズーム、演出に合う効果音をまとめて付けます', onclick: () => {
+      let r; commit(pp => { r = hypeUp(pp); });
+      toast(r.trans + r.zooms + r.se ? `場面転換 ${r.trans}・ズーム ${r.zooms}・効果音 ${r.se} を足しました（Ctrl+Z で戻せます）` : '足せる所がありませんでした', r.trans + r.zooms + r.se ? 'ok' : '');
+    } }, '⚡ おまかせで迫力を足す')));
+  const rx = h('div', { class: 'react-grid' });
+  for (const [k, r] of Object.entries(REACTIONS)) rx.append(h('button', { class: 'small', title: '再生位置に、テロップ・画面の演出・効果音をまとめて置きます', onclick: () => {
+    let id; commit(pp => { id = addReaction(pp, S.t, k); });
+    if (id) select(id);
+    const e = REACTIONS[k].telop; if (e && e.se) SfxPlayer.play(e.se);
+  } }, r.label));
+  box.append(h('p', { class: 'muted small' }, '再生位置にリアクションを置く（文字はあとで変えられます）'), rx);
+  box.append(h('div', { class: 'row-btns' },
+    h('button', { class: 'small', disabled: p.clips.length < 2 || null, onclick: () => { let n = 0; commit(pp => { n = addCutTransitions(pp, 'zoom'); }); toast(n ? `${n} か所の切れ目にズームを付けました` : '付ける切れ目がありませんでした', n ? 'ok' : ''); } }, '✂ 切れ目にズーム'),
+    h('button', { class: 'small', disabled: p.clips.length < 2 || null, onclick: () => { let n = 0; commit(pp => { n = addCutTransitions(pp, 'flash'); }); toast(n ? `${n} か所の切れ目にフラッシュを付けました` : '付ける切れ目がありませんでした', n ? 'ok' : ''); } }, '切れ目にフラッシュ'),
+    h('button', { class: 'small', disabled: !hasAny || null, onclick: () => { let n = 0; commit(pp => { n = autoSfx(pp); }); toast(n ? `${n} か所に効果音を付けました` : '付ける所がありませんでした', n ? 'ok' : ''); } }, '🔊 効果音をおまかせ')));
 
   box.append(h('h3', {}, 'テロップ'));
   box.append(h('div', { class: 'row-btns' },

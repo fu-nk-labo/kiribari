@@ -7,22 +7,29 @@
   { "id": "m1", "name": "curry.mp4", "size": 0, "kind": "video", "duration": 15, "width": 1080, "height": 1920 },
   { "id": "m2", "name": "bgm.mp3", "size": 0, "kind": "audio", "duration": 60, "beats": { "bpm": 120, "offset": 0.1 } }
  ],
- "clips": [{ "id": "c1", "media": "m1", "in": 0, "out": 15 }],
- "audio": [{ "id": "a1", "media": "m2", "start": 0, "in": 0, "out": 15, "volume": 0.4 }],
+ "clips": [
+  { "id": "c1", "media": "m1", "in": 0, "out": 4.6 },
+  { "id": "c2", "media": "m1", "in": 5, "out": 10 },
+  { "id": "c3", "media": "m1", "in": 10.6, "out": 15 }
+ ],
+ "audio": [{ "id": "a1", "media": "m2", "start": 0, "in": 0, "out": 14, "volume": 0.4, "fadeOut": 1 }],
  "telops": [
-  { "start": 0.1, "end": 2.1, "text": "家にある物だけで\n本格カレー", "style": "hook", "position": "upper" },
+  { "start": 0, "end": 14, "text": "家にある物で{本格カレー}", "style": "kirinuki-title" },
+  { "start": 0.1, "end": 2.1, "text": "たった{15分}！", "style": "hook", "position": "upper", "se": "chan" },
   { "start": 2.1, "end": 4.6, "text": "まずは{玉ねぎ}を\nあめ色になるまで", "style": "short" },
-  { "start": 4.6, "end": 6.1, "text": "ここが大事！", "style": "word-pop", "position": "center" },
-  { "start": 6.1, "end": 8.6, "text": "隠し味は\nインスタントコーヒー", "style": "karaoke" },
-  { "start": 8.6, "end": 10.1, "text": "え、\nコーヒー？", "style": "tate-bubble", "position": "right" },
-  { "start": 10.1, "end": 12.6, "text": "苦みで{コク}が出ます", "style": "short" },
-  { "start": 12.6, "end": 15, "text": "完成！", "style": "kaan", "position": "center" },
-  { "start": 0, "end": 15, "text": "15分カレー", "style": "header-title" }
+  { "start": 4.6, "end": 6.0, "text": "ここが大事！", "style": "word-pop", "position": "center", "se": "don" },
+  { "start": 6.0, "end": 8.1, "text": "隠し味は\nインスタントコーヒー", "style": "karaoke" },
+  { "start": 8.1, "end": 9.6, "text": "え、\nコーヒー！？", "style": "react-red", "se": "don" },
+  { "start": 9.6, "end": 12.0, "text": "苦みで{コク}が出ます", "style": "short" },
+  { "start": 12.0, "end": 14.0, "text": "完成！", "style": "kaan", "position": "center", "se": "kaan" }
  ],
  "effects": [
-  { "type": "punch", "start": 4.6, "end": 5.0 },
-  { "type": "impact", "start": 12.6, "end": 13.2 },
-  { "type": "sparkle", "start": 12.6, "end": 15, "strength": 0.7 }
+  { "type": "punch", "start": 4.6, "end": 5.2 },
+  { "type": "snap-zoom", "start": 8.1, "end": 9.3, "x": 0.5, "y": 0.42 },
+  { "type": "lines", "start": 8.1, "end": 9.3, "x": 0.5, "y": 0.42 },
+  { "type": "zoom-trans", "start": 9.44, "end": 9.76, "se": "whoosh" },
+  { "type": "impact", "start": 12.0, "end": 12.6 },
+  { "type": "sparkle", "start": 12.0, "end": 14.0, "strength": 0.7 }
  ],
  "styles": {}
 }

@@ -137,7 +137,17 @@ const FIT_MODES = {
   blur: '全体を表示＋ぼかし背景',
   cover: '画面を埋める（はみ出しを切る）',
   safe: '大事な画面：セーフゾーンの中に全体を収める（周りはぼかし）',
+  split: '上下に分ける：上にゲーム画面、下に顔（切り抜き向け）',
 };
+/** 上下に分けるとき、下に大きく出す「顔（ワイプ）」の場所。元の映像に対する割合 [x, y, 幅, 高さ] */
+const CAM_SPOTS = {
+  br: { label: '右下', r: [0.68, 0.56, 0.32, 0.44] },
+  bl: { label: '左下', r: [0, 0.56, 0.32, 0.44] },
+  tr: { label: '右上', r: [0.68, 0, 0.32, 0.44] },
+  tl: { label: '左上', r: [0, 0, 0.32, 0.44] },
+  center: { label: '真ん中（人物が真ん中にいる）', r: [0.25, 0.05, 0.5, 0.9] },
+};
+const camRect = c => Array.isArray(c.cam) ? c.cam : (CAM_SPOTS[c.cam] || CAM_SPOTS.br).r;
 
 const evenDim = v => clamp(Math.round(num(v, 1920) / 2) * 2, 16, 4096);
 
@@ -200,6 +210,13 @@ function normalizeProject(raw) {
       panX: r3(clamp(num(c0.panX, 0), -1, 1)), panY: r3(clamp(num(c0.panY, 0), -1, 1)),
       zoom: r3(clamp(num(c0.zoom, 1), 1, 4)),
     });
+    const cl = p.clips[p.clips.length - 1];
+    if (cl.fit === 'split') {
+      const cr = Array.isArray(c0.cam) && c0.cam.length === 4 && c0.cam.every(v => isNum(num(v, NaN))) ? c0.cam.map(v => r3(clamp(num(v), 0, 1))) : null;
+      if (cr) { cr[2] = r3(clamp(cr[2], 0.05, 1 - cr[0])); cr[3] = r3(clamp(cr[3], 0.05, 1 - cr[1])); }
+      cl.cam = cr || (CAM_SPOTS[c0.cam] ? c0.cam : 'br');
+      cl.splitRatio = r3(clamp(num(c0.splitRatio, 0.58), 0.3, 0.8));
+    }
   }
   for (const a0 of Array.isArray(raw.audio) ? raw.audio : []) {
     const m = a0 && mediaById(a0.media);

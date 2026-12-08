@@ -106,6 +106,15 @@ function timingRows(it) {
   ];
 }
 
+/** 効果音を選ぶ行（テロップ・エフェクト共通）。始まりで鳴る */
+function seRow(it) {
+  const opts = [{ value: '', label: 'なし' }, ...SFX_NAMES.map(n => ({ value: n, label: SFX[n].label }))];
+  const sel = selectBox(opts, it.se || '', v => { editSel(x => { if (v) x.se = v; else { delete x.se; delete x.seVolume; } }); if (v) SfxPlayer.play(v, isNum(it.seVolume) ? it.seVolume : 1); });
+  const rows = [row('効果音', sel, h('button', { class: 'small', title: '試しに鳴らす', disabled: !it.se || null, onclick: () => SfxPlayer.play(it.se, isNum(it.seVolume) ? it.seVolume : 1) }, '▶'))];
+  if (it.se) rows.push(row('音の大きさ', ...rangeBox(isNum(it.seVolume) ? it.seVolume : 1, 0, 2, 0.05, live('sev', (x, v) => { x.seVolume = r3(v); }), v => Math.round(v * 100) + '%')));
+  return rows;
+}
+
 /* ---------- テロップ ---------- */
 function renderTelopPanel(box, t) {
   const st = resolveTelop(S.p, t);
@@ -143,6 +152,7 @@ function renderTelopPanel(box, t) {
       h('span', { class: 'muted small' }, '{　} で囲んだ言葉は強調の色になります')));
   }
   box.append(...timingRows(t));
+  box.append(...seRow(t));
 
   box.append(h('h3', {}, 'スタイル'));
   const cats = [...new Set(allStyleNames(S.p).map(n => (S.p.styles[n] && !STYLE_PRESETS[n]) ? '独自' : getStyle(S.p, n).cat || 'その他'))];
@@ -217,6 +227,12 @@ function renderEffectPanel(box, e) {
   box.append(h('p', { class: 'muted' }, ef.desc || ''));
   box.append(...timingRows(e));
   box.append(row('強さ', ...rangeBox(e.strength, 0, 3, 0.05, live('str', (x, v) => { x.strength = v; }))));
+  box.append(...seRow(e));
+  if (ef.focus) {
+    box.append(row('寄る先', h('span', { class: 'muted' }, isNum(e.x) ? `x ${Math.round(e.x * 100)}% / y ${Math.round(e.y * 100)}%` : '画面の真ん中'),
+      isNum(e.x) ? h('button', { class: 'small', onclick: () => editSel(x => { delete x.x; delete x.y; }) }, '真ん中に戻す') : null));
+    box.append(h('p', { class: 'muted' }, 'プレビューをクリックすると、そこ（顔など）に向かって寄ります。'));
+  }
   if (ef.beat) box.append(row('合わせる拍', selectBox([{ value: 'beat', label: '表拍' }, { value: 'offbeat', label: '裏拍' }, { value: 'both', label: '表拍と裏拍' }], e.sync || 'beat', v => editSel(x => { x.sync = v; }))));
   if (['flash', 'beat-flash', 'fade-black', 'sparkle', 'lines', 'snow', 'confetti', 'hearts', 'petals', 'impact'].includes(e.type)) {
     box.append(row('色', h('input', { type: 'color', value: toHex(e.color || (e.type === 'fade-black' || e.type === 'lines' ? '#000000' : '#ffffff')), onchange: ev => editSel(x => { x.color = ev.target.value; }) }),
@@ -230,7 +246,7 @@ function renderEffectPanel(box, e) {
   }
   box.append(h('h3', {}, '種類を変える'));
   const grid = h('div', { class: 'eff-grid' });
-  for (const [k, v] of Object.entries(EFFECTS)) grid.append(h('button', { class: k === e.type ? 'cur' : '', title: v.desc || '', onclick: () => editSel(x => { x.type = k; if (v.beat && !x.sync) x.sync = 'beat'; if (!v.beat) delete x.sync; }) }, `${v.label}`));
+  for (const [k, v] of Object.entries(EFFECTS)) grid.append(h('button', { class: k === e.type ? 'cur' : '', title: v.desc || '', onclick: () => editSel(x => { x.type = k; if (v.beat && !x.sync) x.sync = 'beat'; if (!v.beat) delete x.sync; if (!v.focus && !v.region) { delete x.x; delete x.y; } if (!v.region) { delete x.w; delete x.h; } }) }, `${v.label}`));
   box.append(grid);
 }
 
@@ -250,11 +266,20 @@ function renderClipPanel(box, c) {
     box.append(row('音量', ...rangeBox(c.volume, 0, 2, 0.05, live('vol', (x, v) => { x.volume = v; }), v => Math.round(v * 100) + '%')));
   }
   box.append(h('h3', {}, '画面への合わせ方'));
-  box.append(row('合わせ方', selectBox(opts(FIT_MODES), c.fit, v => editSel(x => { x.fit = v; }))));
+  box.append(row('合わせ方', selectBox(opts(FIT_MODES), c.fit, v => editSel(x => { x.fit = v; if (v === 'split') { if (!x.cam) x.cam = 'br'; if (!x.splitRatio) x.splitRatio = 0.58; } }))));
   box.append(row('拡大', ...rangeBox(c.zoom || 1, 1, 4, 0.01, live('zoom', (x, v) => { x.zoom = r3(v); }), v => Math.round(v * 100) + '%')));
   box.append(row('横の位置', ...rangeBox(c.panX || 0, -1, 1, 0.01, live('panX', (x, v) => { x.panX = r3(v); }), v => v === 0 ? '中央' : (v < 0 ? '左 ' : '右 ') + Math.round(Math.abs(v) * 100))));
   box.append(row('縦の位置', ...rangeBox(c.panY || 0, -1, 1, 0.01, live('panY', (x, v) => { x.panY = r3(v); }), v => v === 0 ? '中央' : (v < 0 ? '上 ' : '下 ') + Math.round(Math.abs(v) * 100))));
+  if (c.fit === 'split') {
+    const custom = Array.isArray(c.cam);
+    const spots = Object.entries(CAM_SPOTS).map(([value, s]) => ({ value, label: s.label }));
+    if (custom) spots.push({ value: 'custom', label: '指定した範囲' });
+    box.append(row('顔の場所', selectBox(spots, custom ? 'custom' : c.cam || 'br', v => editSel(x => { if (v !== 'custom') x.cam = v; }))));
+    box.append(row('上の大きさ', ...rangeBox(c.splitRatio || 0.58, 0.3, 0.8, 0.01, live('splitR', (x, v) => { x.splitRatio = r3(v); }), v => '画面の ' + Math.round(v * 100) + '%')));
+    box.append(h('p', { class: 'muted small' }, '元の映像のワイプ（配信者の顔）がある場所を選ぶと、下に大きく出ます。上の映像は「拡大」「横の位置」で見せる所を決めます。'));
+  }
   box.append(h('div', { class: 'row-btns' },
+    h('button', { class: 'small', title: '上にゲーム画面、下に配信者の顔（ワイプ）を大きく。切り抜き動画の定番', onclick: () => editSel(x => { x.fit = 'split'; if (!x.cam) x.cam = 'br'; if (!x.splitRatio) x.splitRatio = 0.58; x.zoom = 1; x.panX = 0; x.panY = 0; }) }, '上下に分ける（ゲーム＋顔）'),
     h('button', { class: 'small', title: '縦の画面に横の動画を置くとき、人物を大きく見せる', onclick: () => editSel(x => { x.fit = 'cover'; x.zoom = 1; x.panX = 0; x.panY = 0; }) }, '縦に切り抜く'),
     h('button', { class: 'small', onclick: () => editSel(x => { x.fit = 'blur'; x.zoom = 1; x.panX = 0; x.panY = 0; }) }, 'ぼかし背景'),
     h('button', { class: 'small', onclick: () => editSel(x => { x.zoom = 1; x.panX = 0; x.panY = 0; }) }, '位置を戻す')));
@@ -333,6 +358,26 @@ function renderSettings(box) {
   box.append(h('div', { class: 'row-btns' },
     h('button', { class: 'small', disabled: !p.clips.some(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }) || null,
       onclick: () => jetCut(S.p.clips.filter(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }).map(x => x.id)) }, '✂ 全部の動画の無音を詰める')));
+
+  // 迫力を足す: リアクション演出・切れ目の場面転換・効果音
+  box.append(h('h3', {}, '迫力を足す'));
+  const hasAny = p.clips.length || p.telops.length;
+  box.append(h('div', { class: 'row-btns' },
+    h('button', { class: 'small accent', disabled: !hasAny || null, title: 'カットの切れ目にズームとシュッ、目立つテロップにパンチズーム、演出に合う効果音をまとめて付けます', onclick: () => {
+      let r; commit(pp => { r = hypeUp(pp); });
+      toast(r.trans + r.zooms + r.se ? `場面転換 ${r.trans}・ズーム ${r.zooms}・効果音 ${r.se} を足しました（Ctrl+Z で戻せます）` : '足せる所がありませんでした', r.trans + r.zooms + r.se ? 'ok' : '');
+    } }, '⚡ おまかせで迫力を足す')));
+  const rx = h('div', { class: 'react-grid' });
+  for (const [k, r] of Object.entries(REACTIONS)) rx.append(h('button', { class: 'small', title: '再生位置に、テロップ・画面の演出・効果音をまとめて置きます', onclick: () => {
+    let id; commit(pp => { id = addReaction(pp, S.t, k); });
+    if (id) select(id);
+    const e = REACTIONS[k].telop; if (e && e.se) SfxPlayer.play(e.se);
+  } }, r.label));
+  box.append(h('p', { class: 'muted small' }, '再生位置にリアクションを置く（文字はあとで変えられます）'), rx);
+  box.append(h('div', { class: 'row-btns' },
+    h('button', { class: 'small', disabled: p.clips.length < 2 || null, onclick: () => { let n = 0; commit(pp => { n = addCutTransitions(pp, 'zoom'); }); toast(n ? `${n} か所の切れ目にズームを付けました` : '付ける切れ目がありませんでした', n ? 'ok' : ''); } }, '✂ 切れ目にズーム'),
+    h('button', { class: 'small', disabled: p.clips.length < 2 || null, onclick: () => { let n = 0; commit(pp => { n = addCutTransitions(pp, 'flash'); }); toast(n ? `${n} か所の切れ目にフラッシュを付けました` : '付ける切れ目がありませんでした', n ? 'ok' : ''); } }, '切れ目にフラッシュ'),
+    h('button', { class: 'small', disabled: !hasAny || null, onclick: () => { let n = 0; commit(pp => { n = autoSfx(pp); }); toast(n ? `${n} か所に効果音を付けました` : '付ける所がありませんでした', n ? 'ok' : ''); } }, '🔊 効果音をおまかせ')));
 
   box.append(h('h3', {}, 'テロップ'));
   box.append(h('div', { class: 'row-btns' },

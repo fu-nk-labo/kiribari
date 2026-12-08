@@ -121,6 +121,7 @@ function textFill(ctx, st, s, x0, y0, w, h) {
 function drawTelop(ctx, p, telop, t, kOverride, cam, imageFor) {
   const W = p.canvas.width, H = p.canvas.height, k = kOverride || Math.min(W, H) / 1080;
   const st = resolveTelop(p, telop);
+  if (st.pinned) cam = null;   // 固定タイトルなど: 画面の揺れ・ズームを受けない
   const s = telopMotion(telop, st, t);
   if (s.alpha <= 0.003) return null;
 
@@ -140,6 +141,7 @@ function drawTelop(ctx, p, telop, t, kOverride, cam, imageFor) {
   const guarded = (!isImg || telop.important !== false) && !custom;
   const sr = guarded ? safeRect(p) : null;
   const A = sr ? { x0: sr[0] * W, y0: sr[1] * H, x1: sr[2] * W, y1: sr[3] * H } : { x0: 0, y0: 0, x1: W, y1: H };
+  const A0 = Object.assign({}, A);   // 折り返しはカメラの動きに関係なく決める（ズーム中に改行が変わらないように）
   if (sr && cam && (cam.dx || cam.dy || cam.rot || cam.scale !== 1)) {
     // 手ブレ・ズームなどで画面ごと動くときも、動いた後にセーフゾーンへ収まるよう範囲を内側へ
     const sk = Math.max(1e-3, cam.scale), r = Math.abs(Math.sin((cam.rot || 0) * Math.PI / 180));
@@ -163,11 +165,12 @@ function drawTelop(ctx, p, telop, t, kOverride, cam, imageFor) {
   let full;
   if (isImg) full = [];
   else if (vert) {
-    const maxH = ((sr ? (A.y1 - A.y0) : H * 0.9) - tailH) / spread[1] - pad * 2 - edge * 2;
+    const maxH = ((sr ? (A0.y1 - A0.y0) : H * 0.9) - tailH) / spread[1] - pad * 2 - edge * 2;
     full = wrapVertical(plain, Math.max(1, Math.floor(maxH / charH)));
   } else {
-    const maxW = flowing ? 1e9 : ((sr ? (A.x1 - A.x0) : W * 0.9) - tailSide * 2) / spread[0] - pad * 2 - edge * 2;
-    full = wrapText(ctx, plain, maxW);
+    const maxW = flowing ? 1e9 : ((sr ? (A0.x1 - A0.x0) : W * 0.9) - tailSide * 2) / spread[0] - pad * 2 - edge * 2;
+    // 固定タイトルは書いた改行だけで分け、入らなければ縮める（「る」だけの行ができないように）
+    full = st.pinned ? plain.split(/\r?\n/) : wrapText(ctx, plain, maxW);
   }
   const starts = lineStarts(plain, full);
   let lines = full;

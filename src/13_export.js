@@ -68,6 +68,14 @@ async function mixProjectAudio(p, sampleRate, onStep) {
     src.start(a.start, a.in, len2);
     any = true;
   }
+  for (const ev of sfxEvents(p)) {
+    if (ev.t >= dur) continue;
+    const src = ctx.createBufferSource(); src.buffer = sfxBuffer(ctx, ev.name);
+    const g = ctx.createGain(); g.gain.value = SFX_GAIN * ev.gain;
+    src.connect(g).connect(ctx.destination);
+    src.start(ev.t);
+    any = true;
+  }
   if (!any) return null;
   onStep && onStep('音声を合成中…');
   return ctx.startRendering();

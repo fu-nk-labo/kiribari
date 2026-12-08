@@ -6,7 +6,7 @@
 //   node tools/kiribari.js summary 動画.kiribari.json [--json]        長さ・素材・テロップとエフェクトの時間割・拍
 //   node tools/kiribari.js fix     動画.kiribari.json [-o 出力 | --write]  正しい形に直す（既定は画面に出すだけ）
 //   node tools/kiribari.js apply   動画.kiribari.json 返事.txt [--add] [-o 出力 | --write]  AI の返事を取り込む（- で標準入力）
-//   node tools/kiribari.js styles  [動画.kiribari.json] [--json]      使えるスタイル名
+//   node tools/kiribari.js styles  [動画.kiribari.json] [--json]      使えるスタイル名・エフェクト・効果音
 //   node tools/kiribari.js prompt  [動画.kiribari.json] [依頼文…] [--add]  AI に渡す文章（書き方のルールとスタイル一覧込み）
 'use strict';
 const fs = require('fs');
@@ -16,11 +16,11 @@ const root = path.join(__dirname, '..');
 
 /** src の中から、画面（DOM）を使わない部分だけを読み込む */
 function loadCore() {
-  const files = fs.readdirSync(path.join(root, 'src')).filter(f => /^(0\d|1[124])_.*\.js$/.test(f)).sort();
+  const files = fs.readdirSync(path.join(root, 'src')).filter(f => /^(0\d|1[12456])_.*\.js$/.test(f)).sort();
   const src = files.map(f => fs.readFileSync(path.join(root, 'src', f), 'utf8')).join('\n');
   const names = ['APP_VERSION', 'fmtTime', 'normalizeProject', 'newProject', 'projectDuration', 'layoutClips', 'resolveTelop', 'drawTelop',
     'safeZoneIssues', 'lengthNote', 'safeRect', 'beatTimes', 'allStyleNames', 'getStyle', 'STYLE_PRESETS', 'POSITIONS',
-    'buildAiPrompt', 'extractAiJson', 'applyAiReply', 'SAFE_AREAS', 'ZONE_KINDS'];
+    'buildAiPrompt', 'extractAiJson', 'applyAiReply', 'SAFE_AREAS', 'ZONE_KINDS', 'EFFECTS', 'SFX', 'sfxEvents', 'cutPoints'];
   const K = new Function(src + '\nreturn {' + names.join(',') + '};')();
   K.APP_VERSION = fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim();   // src では @VERSION@ のまま（build.py が入れる）
   return K;
@@ -146,6 +146,13 @@ function checkProject(K, p, loadWarnings) {
     const why = it.zones && it.zones.length ? it.zones.map(z => K.ZONE_KINDS[z].label.split('：')[0]).join('・') : '画面の端・アプリのボタン';
     add('note', 'safe', `${K.fmtTime(it.t, 1)} ${it.id}「${short(it.text)}」が目安の範囲から${it.side}に ${it.px}px 出ます（${why}）`, it.id, it.t);
   }
+  // 効果音: 近すぎる（同時に鳴って聞き分けられない）、多すぎる（うるさい）
+  const ses = K.sfxEvents(p).filter(e => e.t < dur);
+  for (let i = 1; i < ses.length; i++) if (ses[i].t - ses[i - 1].t < 0.35) add('note', 'sfx', `${K.fmtTime(ses[i].t, 1)} 効果音「${ses[i].name}」が前の効果音と ${(ses[i].t - ses[i - 1].t).toFixed(2)} 秒しか離れていません（0.35秒以上あける）`, ses[i].id, ses[i].t);
+  for (let i = 0; i + 4 < ses.length; i++) if (ses[i + 4].t - ses[i].t < 3) { add('note', 'sfx', `${K.fmtTime(ses[i].t, 1)}〜 3秒の中に効果音が5つ以上あり、うるさく聞こえます`, null, ses[i].t); break; }
+  // 迫力: 10秒を超えるのに、カメラの演出も効果音もない
+  const cams = p.effects.filter(e => K.EFFECTS[e.type] && K.EFFECTS[e.type].cat === 'カメラ');
+  if (dur > 10 && !cams.length && !ses.length) add('note', 'flat', '画面の動き（カメラの演出）も効果音もないので、平たんに見えます。盛り上がる所に snap-zoom / punch / impact と se を足してください');
   const ln = K.lengthNote(p);
   if (ln) add('note', 'length', ln);
   items.sort((a, b) => (a.t == null ? -1 : a.t) - (b.t == null ? -1 : b.t));
@@ -229,6 +236,10 @@ function cmdStyles(K, args) {
   if (args.flags.json) { process.stdout.write(JSON.stringify(list, null, 1) + '\n'); return 0; }
   let cat = '';
   for (const s of list) { if (s.category !== cat) { cat = s.category; console.log(`\n[${cat}]`); } console.log(`  ${s.name.padEnd(20)} ${s.label}`); }
+  console.log('\n[エフェクト（effects の type）]');
+  for (const [k, v] of Object.entries(K.EFFECTS)) console.log(`  ${k.padEnd(20)} ${v.label}${v.focus ? '（x, y で寄る先）' : ''}`);
+  console.log('\n[効果音（telops・effects の se）]');
+  for (const [k, v] of Object.entries(K.SFX)) console.log(`  ${k.padEnd(20)} ${v.label}`);
   return 0;
 }
 
@@ -244,7 +255,7 @@ const HELP = `KIRIBARI のコマンド（通信しません）
   summary 動画.kiribari.json [--json]              長さ・素材・テロップとエフェクトの時間割・拍
   fix     動画.kiribari.json [-o 出力 | --write]   正しい形に直す（既定は画面に出すだけ）
   apply   動画.kiribari.json 返事.txt [--add] [-o 出力 | --write]   AI の返事を取り込む（返事に - で標準入力）
-  styles  [動画.kiribari.json] [--json]            使えるスタイル名
+  styles  [動画.kiribari.json] [--json]            使えるスタイル名・エフェクト・効果音
   prompt  [動画.kiribari.json] [依頼文…] [--add]   AI に渡す文章`;
 
 function main(argv) {

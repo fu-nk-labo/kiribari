@@ -38,7 +38,7 @@ KIRIBARI の編集内容はすべて1つの JSON で表せます。「保存」�
 ## clips（メインの映像トラック）
 
 並べた順に**隙間なく**再生されます。`in`〜`out` は素材のどこを使うか（画像は `in` = 0、`out` = 表示秒数）。
-`fit` は `contain`（全体を表示）/ `blur`（全体を表示＋ぼかし背景。縦の画面に横の動画を置くとき）/ `cover`（画面を埋める）/ `safe`（大事な画面：全体をセーフゾーンの中に収め、周りはぼかし）。`zoom`（1〜4）で拡大、`panX` / `panY`（-1〜1）ではみ出した分のどこを見せるか（-1 = 左・上の端、1 = 右・下の端）。映像があるとき、**動画の長さ = クリップの合計**です。
+`fit` は `contain`（全体を表示）/ `blur`（全体を表示＋ぼかし背景。縦の画面に横の動画を置くとき）/ `cover`（画面を埋める）/ `safe`（大事な画面：全体をセーフゾーンの中に収め、周りはぼかし）/ `split`（上下に分ける：上に映像全体、下に `cam` の部分を大きく。`cam` は `br` `bl` `tr` `tl` `center` か `[x, y, 幅, 高さ]`（元の映像に対する割合）、`splitRatio` は上の割合 0.3〜0.8）。`zoom`（1〜4）で拡大、`panX` / `panY`（-1〜1）ではみ出した分のどこを見せるか（-1 = 左・上の端、1 = 右・下の端）。映像があるとき、**動画の長さ = クリップの合計**です。
 
 ## audio（音声トラック）
 
@@ -56,6 +56,7 @@ KIRIBARI の編集内容はすべて1つの JSON で表せます。「保存」�
 | `animIn`, `animOut` | 登場・退場: `none` `fade` `pop` `zoom` `impact` `bounce` `slide-up` `slide-down` `slide-left` `slide-right` `typewriter` `wipe` `spin` `blur` `stretch` `flip` |
 | `loop` | 表示中の動き: `none` `float` `pulse` `shake` `tremble` `wobble` `swing` `blink` `flicker` `rainbow` `flow`（右から左へ流れるコメント） `karaoke`（読む所に `accent` の色が付く） |
 | `animDuration` | 登場・退場の長さ（秒。既定 0.35） |
+| `se`, `seVolume` | 出るときに鳴らす効果音と大きさ（effects の一覧と同じ） |
 | スタイルの項目 | 下の「スタイルの項目」をテロップに直接書くと、その1枚だけ上書き |
 
 ### 組み込みスタイル
@@ -118,8 +119,12 @@ KIRIBARI の編集内容はすべて1つの JSON で表せます。「保存」�
 | `x`, `y`, `w`, `h` | `blur` / `mosaic` の範囲（画面に対する割合。左上が `x`,`y`）。省くと画面全体 |
 | `sync` | 拍に合わせるもの（`pulse` `beat-shake` `beat-flash`）で、`beat`（表拍）/ `offbeat`（裏拍）/ `both` |
 | `color` | フラッシュ・粒子などの色 |
+| `x`, `y`（寄る先） | `snap-zoom` `punch` `zoom-in` `zoom-out` `impact` `lines` で、寄る先（顔など。画面に対する割合）。集中線はそこへ集まる |
+| `se`, `seVolume` | 始まりで鳴らす効果音と大きさ（0〜2。既定 1）。下の一覧 |
 
-`type`: `shake`（手ブレ）`impact`（衝撃・カーン）`zoom-in` `zoom-out` `punch` `pulse`（拍でズーム）`beat-shake` `beat-flash` `blur` `mosaic` `flash` `fade-black` `mono` `sepia` `vignette` `rgb-shift` `sparkle` `fire` `confetti` `snow` `petals` `hearts` `lines`（集中線）
+`type`: `shake`（手ブレ）`impact`（衝撃・カーン）`zoom-in` `zoom-out` `punch` `pulse`（拍でズーム）`beat-shake` `beat-flash` `blur` `mosaic` `flash` `fade-black` `mono` `sepia` `vignette` `rgb-shift` `sparkle` `fire` `confetti` `snow` `petals` `hearts` `lines`（集中線）`snap-zoom`（顔アップ・一瞬で寄る）`zoom-trans`（ズームで場面転換。カットの切れ目をまたいで置く）`invert`（ネガ反転）`bars`（映画の黒帯）`speed`（スピード線）
+
+効果音 `se`: `don`（ドン）`kaan`（カーン）`boom`（ドカーン）`dedon`（デデン）`chan`（ジャン）`whoosh`（シュッ）`hyun`（ヒュン）`pop`（ポン）`pico`（ピコン）`kira`（キラーン）`pinpon`（正解）`bubu`（不正解）`zun`（ズーン）`boyon`（ボヨヨン）`glitch`（ザザッ）`shutter`（カシャ）。音のファイルは使わず、ツールの中で合成します。テロップにも書けます（出るときに鳴る）。
 
 ## AI の返事として読み込める形
 

@@ -6,12 +6,12 @@ const path = require('path');
 const assert = require('assert');
 
 const root = path.join(__dirname, '..');
-const files = fs.readdirSync(path.join(root, 'src')).filter(f => /^(0\d|1[124])_.*\.js$/.test(f)).sort();
+const files = fs.readdirSync(path.join(root, 'src')).filter(f => /^(0\d|1[12456])_.*\.js$/.test(f)).sort();
 const src = files.map(f => fs.readFileSync(path.join(root, 'src', f), 'utf8')).join('\n');
 const names = ['parseTime', 'fmtTime', 'newProject', 'normalizeProject', 'projectDuration', 'clipAtTime', 'layoutClips', 'STYLE_PRESETS', 'getStyle',
   'normalizeTelop', 'resolveTelop', 'EFFECTS', 'normalizeEffect', 'beatTimes', 'detectBeats', 'quantizeTelops', 'parseSubtitles', 'toSrt',
   'buildAiPrompt', 'extractAiJson', 'applyAiReply', 'Mp4Muxer', 'cameraAt', 'nextId', 'ANIMATIONS', 'LOOPS', 'SHAPES', 'DECOS',
-  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds', 'SAFE_AREAS', 'ZONE_KINDS', 'zonesHit', 'wrapVertical', 'telopFilterAt', 'contentFilterAt', 'drawTelop', 'drawFrame', 'keepRect', 'parseMarks', 'lineStarts', 'splitTranscript', 'timeCaptions', 'speechOnTimeline', 'snapTelopsToSpeech', 'KEEP_AREAS'];
+  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds', 'SAFE_AREAS', 'ZONE_KINDS', 'zonesHit', 'wrapVertical', 'telopFilterAt', 'contentFilterAt', 'drawTelop', 'drawFrame', 'keepRect', 'parseMarks', 'lineStarts', 'splitTranscript', 'timeCaptions', 'speechOnTimeline', 'snapTelopsToSpeech', 'KEEP_AREAS', 'SFX', 'SFX_NAMES', 'synthSfx', 'sfxEvents', 'REACTIONS', 'addReaction', 'addCutTransitions', 'autoSfx', 'hypeUp', 'cutPoints'];
 const K = new Function(src + '\nreturn {' + names.join(',') + '};')();
 
 let n = 0;
@@ -356,6 +356,63 @@ test('強調 {言葉} と、声に合わせた字幕', () => {
   const r = { telops: [{ id: 'x', start: 0.7, end: 2.3, text: 'a' }, { id: 'y', start: 4, end: 5, text: 'b' }] };
   assert.strictEqual(K.snapTelopsToSpeech(r, ranges, 0.35), 1);
   assert.deepStrictEqual([r.telops[0].start, r.telops[0].end, r.telops[1].start], [0.5, 2.5, 4]);
+});
+
+test('効果音・リアクション・迫力のおまかせ', () => {
+  // 効果音は毎回同じ波形で、音割れしない
+  for (const nm of K.SFX_NAMES) {
+    const a = K.synthSfx(nm, 8000), b = K.synthSfx(nm, 8000);
+    assert.ok(a.length > 100, nm);
+    let pk = 0, same = true;
+    for (let i = 0; i < a.length; i++) { assert.ok(isFinite(a[i]), nm); pk = Math.max(pk, Math.abs(a[i])); if (a[i] !== b[i]) same = false; }
+    assert.ok(same, nm + ' は決まった音'); assert.ok(pk <= 0.86 && pk > 0.1, nm + ' の大きさ ' + pk);
+  }
+  // 読み込み: 正しい名前は残し、ない名前は外して知らせる
+  const raw = { canvas: { width: 1080, height: 1920 }, media: [{ id: 'm1', name: 'a.mp4', size: 1, kind: 'video', duration: 10 }], clips: [{ id: 'c1', media: 'm1', in: 0, out: 4 }, { id: 'c2', media: 'm1', in: 5, out: 9 }],
+    telops: [{ start: 1, end: 2, text: 'ドン', style: 'word-pop', se: 'don', seVolume: 5 }, { start: 2, end: 3, text: 'x', se: 'ないおと' }],
+    effects: [{ type: 'snap-zoom', start: 0.5, end: 1, x: 0.3, y: 0.25 }, { type: 'shake', start: 0, end: 1, x: 0.5, y: 0.5 }] };
+  const { project: p, warnings } = K.normalizeProject(raw);
+  assert.strictEqual(p.telops[0].se, 'don'); assert.strictEqual(p.telops[0].seVolume, 2);
+  assert.strictEqual(p.telops[1].se, undefined); assert.ok(warnings.some(w => w.includes('ないおと')));
+  const sz = p.effects.find(e => e.type === 'snap-zoom'), sh = p.effects.find(e => e.type === 'shake');
+  assert.deepStrictEqual([sz.x, sz.y], [0.3, 0.25]); assert.strictEqual(sh.x, undefined, '揺れには寄る先がない');
+  // 寄る先は動かない（顔に向かって寄る）
+  const cam = K.cameraAt({ ...p, effects: [sz] }, 0.8), W = 1080, H = 1920, fx = 0.3 * W, fy = 0.25 * H;
+  assert.ok(cam.scale > 1.3);
+  assert.ok(Math.abs(W / 2 + cam.dx + cam.scale * (fx - W / 2) - fx) < 1e-6 && Math.abs(H / 2 + cam.dy + cam.scale * (fy - H / 2) - fy) < 1e-6);
+  // リアクション: テロップ・エフェクト・効果音がまとめて入る
+  const id = K.addReaction(p, 2.5, 'surprise', { x: 0.5, y: 0.3 });
+  const tl = p.telops.find(x => x.id === id);
+  assert.ok(tl && tl.style === 'react-red' && tl.se === 'don' && tl.start === 2.5);
+  assert.ok(p.effects.some(e => e.type === 'snap-zoom' && e.start === 2.5 && e.y === 0.3));
+  for (const k of Object.keys(K.REACTIONS)) { const r = K.REACTIONS[k]; if (r.telop) assert.ok(K.STYLE_PRESETS[r.telop.style], k); for (const f of r.fx) assert.ok(K.EFFECTS[f.type], k + ' ' + f.type); }
+  // 切れ目（4秒）にズーム＋シュッ。2回押しても増えない
+  assert.deepStrictEqual(K.cutPoints(p), [4]);
+  assert.strictEqual(K.addCutTransitions(p), 1); assert.strictEqual(K.addCutTransitions(p), 0);
+  const zt = p.effects.find(e => e.type === 'zoom-trans');
+  assert.ok(zt.start < 4 && zt.end > 4 && zt.se === 'whoosh');
+  // おまかせの効果音は近すぎる所に重ねない
+  const q = K.normalizeProject(raw).project;
+  q.telops.push({ id: 't9', start: 1.1, end: 2, text: 'カーン', style: 'kaan' });
+  const r = K.hypeUp(q);
+  assert.ok(r.trans === 1 && r.zooms >= 1);
+  const ts = K.sfxEvents(q).map(e => e.t);
+  for (let i = 1; i < ts.length; i++) assert.ok(ts[i] - ts[i - 1] >= 0.35 - 1e-9, JSON.stringify(ts));
+  // 上下に分ける（ゲーム＋顔）: 顔の場所と上の大きさを読む。おかしな値は直す
+  const sp = K.normalizeProject({ media: [{ id: 'm1', name: 'g.mp4', size: 1, kind: 'video', duration: 5 }],
+    clips: [{ media: 'm1', in: 0, out: 5, fit: 'split', cam: 'tl', splitRatio: 2 }, { media: 'm1', in: 0, out: 5, fit: 'split', cam: [0.9, 0.5, 0.5, 0.9] }, { media: 'm1', in: 0, out: 5, fit: 'cover', cam: 'tl' }] }).project;
+  assert.deepStrictEqual([sp.clips[0].cam, sp.clips[0].splitRatio], ['tl', 0.8]);
+  assert.deepStrictEqual(sp.clips[1].cam, [0.9, 0.5, 0.1, 0.5]);
+  assert.strictEqual(sp.clips[2].cam, undefined);
+  // 固定タイトルは書いた改行だけで分ける（自動で折り返さない）・カメラの動きを受けない
+  const fake = new Proxy({}, { get: (o, k) => k === 'measureText' ? s => ({ width: Array.from(s).length * 88 }) : k in o ? o[k] : () => {}, set: (o, k, v) => { o[k] = v; return true; } });
+  const tp = K.normalizeProject({ canvas: { width: 1080, height: 1920 }, telops: [{ start: 0, end: 5, text: '何もいないと油断した\n瞬間の{不意打ち}にビビる', style: 'kirinuki-title' }], effects: [{ type: 'snap-zoom', start: 0, end: 5 }] }).project;
+  const b1 = K.drawTelop(fake, tp, tp.telops[0], 1, undefined, K.cameraAt(tp, 1));
+  const b0 = K.drawTelop(fake, tp, tp.telops[0], 1, undefined, null);
+  assert.ok(b1 && Math.abs(b1.h - b0.h) < 1e-6 && Math.abs(b1.cx - b0.cx) < 1e-6, '固定タイトルはズームで変わらない');
+  // 新しいスタイル・動き・エフェクトの値が正しい
+  for (const st of ['kirinuki-title', 'react-red', 'scream', 'tsukkomi']) assert.ok(K.STYLE_PRESETS[st] && K.STYLE_PRESETS[st].label, st);
+  for (const a of ['slam', 'drop']) { const s0 = { alpha: 1, scale: 1, dx: 0, dy: 0, rot: 0, shake: 0, sx: 1, sy: 1 }; K.ANIMATIONS[a].apply(s0, 1); assert.ok(Math.abs(s0.scale - 1) < 1e-9 && Math.abs(s0.dy) < 1e-9, a); }
 });
 
 test('MP4 の組み立て（箱の構造）', () => {

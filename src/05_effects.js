@@ -9,10 +9,12 @@
 
 const EFFECTS = {
   shake: { label: '手ブレ', cat: 'カメラ', desc: '手持ちカメラのような揺れ' },
-  impact: { label: '衝撃（カーン）', cat: 'カメラ', desc: '最初に強く揺れて止まる。白いフラッシュ付き' },
-  'zoom-in': { label: 'ゆっくりズームイン', cat: 'カメラ', desc: 'だんだん寄る' },
-  'zoom-out': { label: 'ゆっくりズームアウト', cat: 'カメラ', desc: 'だんだん引く' },
-  punch: { label: 'パンチズーム', cat: 'カメラ', desc: '最初にグッと寄る' },
+  impact: { label: '衝撃（カーン）', cat: 'カメラ', focus: true, desc: '最初に強く揺れて止まる。白いフラッシュ付き' },
+  'zoom-in': { label: 'ゆっくりズームイン', cat: 'カメラ', focus: true, desc: 'だんだん寄る' },
+  'zoom-out': { label: 'ゆっくりズームアウト', cat: 'カメラ', focus: true, desc: 'だんだん引く' },
+  punch: { label: 'パンチズーム', cat: 'カメラ', focus: true, desc: '最初にグッと寄る' },
+  'snap-zoom': { label: '顔アップ（一瞬で寄る）', cat: 'カメラ', focus: true, desc: '一瞬で大きく寄って止まる。寄る先（顔など）をプレビューでクリック' },
+  'zoom-trans': { label: 'ズームで場面転換', cat: 'カメラ', desc: '勢いよく寄って切り替わる。カットの切れ目をまたいで置く' },
   pulse: { label: '拍でズーム', cat: '拍', beat: true, desc: 'BGMの拍ごとに画面が弾む' },
   'beat-shake': { label: '拍で揺れる', cat: '拍', beat: true, desc: 'BGMの拍ごとに画面が揺れる' },
   'beat-flash': { label: '拍でフラッシュ', cat: '拍', beat: true, desc: 'BGMの拍ごとに光る' },
@@ -25,13 +27,16 @@ const EFFECTS = {
   sepia: { label: 'セピア', cat: '画面' },
   vignette: { label: '周辺を暗く', cat: '画面' },
   'rgb-shift': { label: '色ズレ（グリッチ）', cat: '画面' },
+  invert: { label: 'ネガ反転（ショック）', cat: '画面', desc: '一瞬だけ色が反転してチカッとする' },
+  bars: { label: '映画の黒帯', cat: '画面', desc: '上下に黒い帯が入る（冒頭のフックや決め場面に）' },
   sparkle: { label: 'キラキラ', cat: '粒子' },
   fire: { label: '炎', cat: '粒子', desc: '画面の下から炎' },
   confetti: { label: '紙吹雪', cat: '粒子' },
   snow: { label: '雪', cat: '粒子' },
   petals: { label: '桜の花びら', cat: '粒子' },
   hearts: { label: 'ハート', cat: '粒子' },
-  lines: { label: '集中線', cat: '粒子', desc: 'マンガの集中線' },
+  lines: { label: '集中線', cat: '粒子', focus: true, desc: 'マンガの集中線。集まる先をプレビューでクリック' },
+  speed: { label: 'スピード線', cat: '粒子', desc: '横に流れる線。勢い・焦り' },
 };
 
 function normalizeEffect(raw, w, where) {
@@ -50,6 +55,9 @@ function normalizeEffect(raw, w, where) {
   const color = validColor(raw.color);
   if (color) e.color = color;
   if (EFFECTS[raw.type].beat) e.sync = ['beat', 'offbeat', 'both'].includes(raw.sync) ? raw.sync : 'beat';
+  // 寄る先（顔など）: x, y は画面に対する割合。ズーム系のエフェクトだけ
+  if (EFFECTS[raw.type].focus && isNum(num(raw.x, NaN)) && isNum(num(raw.y, NaN))) { e.x = r3(clamp(num(raw.x), 0, 1)); e.y = r3(clamp(num(raw.y), 0, 1)); }
+  normalizeSe(raw, e, w, where);
   return e;
 }
 
@@ -101,7 +109,12 @@ function beatHit(p, e, t, decay) {
 /** カメラの動き（揺れ・ズーム）。映像とテロップにまとめてかかる */
 function cameraAt(p, t) {
   const cam = { dx: 0, dy: 0, rot: 0, scale: 1 };
-  const k = Math.min(p.canvas.width, p.canvas.height) / 1080;
+  const W = p.canvas.width, H = p.canvas.height, k = Math.min(W, H) / 1080;
+  // 寄る先（e.x, e.y）があれば、その点が動かないように寄る（真ん中で拡大して、ずれた分を戻す）
+  const zoomAt = (z, e) => {
+    cam.scale *= z;
+    if (isNum(e.x) && isNum(e.y)) { cam.dx += (e.x * W - W / 2) * (1 - z); cam.dy += (e.y * H - H / 2) * (1 - z); }
+  };
   for (const e of activeEffects(p, t)) {
     const lt = t - e.start, len = e.end - e.start, s = e.strength, env = effEnv(e, t, 0.3);
     const seed = strSeed(e.id || e.type);
@@ -115,12 +128,14 @@ function cameraAt(p, t) {
       case 'impact': {
         const d = Math.exp(-lt * 7) * s;
         cam.dx += noise1(lt * 45, seed) * 40 * k * d; cam.dy += noise1(lt * 45, seed + 1) * 40 * k * d;
-        cam.rot += noise1(lt * 30, seed + 2) * 2 * d; cam.scale *= 1 + 0.06 * d;
+        cam.rot += noise1(lt * 30, seed + 2) * 2 * d; zoomAt(1 + 0.06 * d, e);
         break;
       }
-      case 'zoom-in': cam.scale *= 1 + 0.15 * s * ease.inOut(clamp(lt / len, 0, 1)); break;
-      case 'zoom-out': cam.scale *= 1 + 0.15 * s * (1 - ease.inOut(clamp(lt / len, 0, 1))); break;
-      case 'punch': cam.scale *= 1 + 0.2 * s * (lt < 0.12 ? ease.outCubic(lt / 0.12) : 1) * env; break;
+      case 'zoom-in': zoomAt(1 + 0.15 * s * ease.inOut(clamp(lt / len, 0, 1)), e); break;
+      case 'zoom-out': zoomAt(1 + 0.15 * s * (1 - ease.inOut(clamp(lt / len, 0, 1))), e); break;
+      case 'punch': zoomAt(1 + 0.2 * s * (lt < 0.12 ? ease.outCubic(lt / 0.12) : 1) * env, e); break;
+      case 'snap-zoom': zoomAt(1 + 0.45 * s * (lt < 0.05 ? ease.outCubic(lt / 0.05) : 1) * (len - lt < 0.03 ? 0 : 1), e); break;
+      case 'zoom-trans': { const u = clamp(lt / len, 0, 1); cam.scale *= 1 + 0.7 * s * (u < 0.5 ? ease.inCubic(u * 2) : 1 - ease.outCubic((u - 0.5) * 2)); break; }
       case 'pulse': cam.scale *= 1 + 0.06 * s * beatHit(p, e, t, 9); break;
       case 'beat-shake': { const h = beatHit(p, e, t, 10) * s; cam.dx += noise1(t * 40, seed) * 22 * k * h; cam.dy += noise1(t * 40, seed + 1) * 22 * k * h; break; }
     }
@@ -150,6 +165,8 @@ function contentFilterAt(p, t) {
     if (e.type === 'mono') f.push(`grayscale(${Math.min(1, e.strength) * env})`);
     if (e.type === 'grayout') f.push(grayoutFilter(e, env));
     if (e.type === 'sepia') f.push(`sepia(${Math.min(1, e.strength) * env})`);
+    if (e.type === 'invert') { const lt = t - e.start; if (lt < 0.07 || (lt > 0.14 && lt < 0.2)) f.push('invert(1)'); }
+    if (e.type === 'zoom-trans') { const u = clamp((t - e.start) / (e.end - e.start), 0, 1); f.push(`blur(${(16 * k * e.strength * Math.pow(Math.sin(Math.PI * u), 4)).toFixed(2)}px)`); }
   }
   return f.join(' ');
 }
@@ -263,14 +280,36 @@ function drawOverlayEffects(ctx, p, t) {
         break;
       }
       case 'lines': {
-        const n = 90, R = Math.hypot(W, H) / 2, cx = W / 2, cy = H / 2;
+        const cx = isNum(e.x) ? e.x * W : W / 2, cy = isNum(e.y) ? e.y * H : H / 2;
+        const n = 90, R = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy));
         ctx.fillStyle = e.color || 'rgba(0,0,0,0.85)'; ctx.globalAlpha = env;
         const fr = Math.floor(lt * 15);
         for (let i = 0; i < n; i++) {
           const a = (i / n) * Math.PI * 2 + hash01(i, seed, fr) * 0.05, wd = 0.004 + hash01(i, seed + 1, fr) * 0.012;
-          const r0 = R * (0.55 + hash01(i, seed + 2, fr) * 0.25) / Math.max(0.5, Math.min(1.5, s));
+          const r0 = Math.hypot(W, H) / 2 * (0.55 + hash01(i, seed + 2, fr) * 0.25) / Math.max(0.5, Math.min(1.5, s));
           ctx.beginPath(); ctx.moveTo(cx + Math.cos(a - wd) * R * 1.2, cy + Math.sin(a - wd) * R * 1.2); ctx.lineTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a + wd) * R * 1.2, cy + Math.sin(a + wd) * R * 1.2); ctx.closePath(); ctx.fill();
         }
+        break;
+      }
+      case 'speed': {
+        // 横に流れる線（右から左へ）。太さ・長さ・速さはそれぞれ決まった値
+        ctx.fillStyle = e.color || 'rgba(255,255,255,0.85)';
+        const n = Math.round(46 * Math.min(2.5, s));
+        for (let i = 0; i < n; i++) {
+          const sp = (2.2 + hash01(i, seed) * 2.5) * W, len = (0.25 + hash01(i, seed + 1) * 0.5) * W;
+          const per = (W + len) / sp, ph = hash01(i, seed + 2) * per, cyc = Math.floor((lt + ph) / per);
+          const x = W - ((lt + ph) % per) * sp, y = hash01(i, seed + 3, cyc) * H, th = (2 + hash01(i, seed + 4) * 7) * k;
+          ctx.globalAlpha = env * (0.4 + 0.6 * hash01(i, seed + 5));
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y - th / 2); ctx.lineTo(x + len, y + th / 2); ctx.closePath(); ctx.fill();
+        }
+        break;
+      }
+      case 'bars': {
+        const len = e.end - e.start, a = Math.min(0.35, len / 3);
+        const u = Math.min(ease.outCubic(clamp(lt / a, 0, 1)), ease.outCubic(clamp((len - lt) / a, 0, 1)));
+        const bh = H * 0.12 * Math.min(1.6, s) * u;
+        ctx.fillStyle = e.color || '#000';
+        ctx.fillRect(0, 0, W, bh); ctx.fillRect(0, H - bh, W, bh);
         break;
       }
     }

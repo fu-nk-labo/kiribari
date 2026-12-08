@@ -25,7 +25,7 @@ const BASE_STYLE = {
   glow: '', glowSize: 20,
   shadow: '', shadowX: 0, shadowY: 0, shadowBlur: 10,
   depth: '', depthSize: 8, glitch: false,
-  lineHeight: 1.25, letterSpacing: 0, rotate: 0, align: '', vertical: false, keepColor: false,
+  lineHeight: 1.25, letterSpacing: 0, rotate: 0, align: '', vertical: false, keepColor: false, pinned: false,
   shape: 'none', fill: '', border: '', borderWidth: 0, dashed: false, radius: 14, padding: 18, tail: 'none', accent: '',
   deco: 'none', decoColor: '',
   animIn: 'fade', animOut: 'fade', loop: 'none', position: 'bottom',
@@ -40,7 +40,7 @@ const STYLE_FIELDS = {
   glow: 'color', glowSize: [0, 120],
   shadow: 'color', shadowX: [-80, 80], shadowY: [-80, 80], shadowBlur: [0, 120],
   depth: 'color', depthSize: [0, 60], glitch: 'bool',
-  lineHeight: [0.6, 3], letterSpacing: [-40, 200], rotate: [-180, 180], align: ['', 'left', 'center', 'right'], vertical: 'bool', keepColor: 'bool',
+  lineHeight: [0.6, 3], letterSpacing: [-40, 200], rotate: [-180, 180], align: ['', 'left', 'center', 'right'], vertical: 'bool', keepColor: 'bool', pinned: 'bool',
   shape: 'shape', fill: 'color', border: 'color', borderWidth: [0, 40], dashed: 'bool', radius: [0, 400], padding: [0, 200],
   tail: 'tail', accent: 'color', deco: 'deco', decoColor: 'color',
   animIn: 'anim', animOut: 'anim', loop: 'loop', position: 'position',
@@ -94,6 +94,8 @@ const ANIMATIONS = {
   blur: { label: 'ぼかし', apply(s, p) { s.alpha *= p; s.blur += (1 - p) * 24; } },
   stretch: { label: 'びよーん', apply(s, p) { s.alpha *= Math.min(1, p * 3); s.sx *= 0.2 + 0.8 * ease.outElastic(p); s.sy *= 1.6 - 0.6 * ease.outElastic(p); } },
   flip: { label: 'めくり', apply(s, p) { s.sy *= Math.max(0.01, ease.outBack(p)); s.alpha *= Math.min(1, p * 2); } },
+  slam: { label: '叩きつけ', apply(s, p) { s.alpha *= Math.min(1, p * 6); const q = Math.min(1, p / 0.55); s.scale *= p < 0.55 ? 2.4 - 1.5 * ease.inCubic(q) : 0.9 + 0.1 * ease.outBack((p - 0.55) / 0.45); s.shake = Math.max(s.shake, p > 0.55 ? (1 - p) * 2.4 : 0); } },
+  drop: { label: '上から落ちる', apply(s, p) { s.alpha *= Math.min(1, p * 4); s.dy -= (1 - ease.outBounce(p)) * 0.35; s.rot += (1 - p) * -8; } },
 };
 
 /* 表示中ずっと続く動き。lt は表示開始からの秒、s は上と同じ */
@@ -128,7 +130,11 @@ const STYLE_PRESETS = {
   'tate-bubble-black': P('ショート', '縦書き吹き出し・黒', { vertical: true, size: 100, weight: 900, bold: 2, color: '#111111', shape: 'oval', fill: '#ffffff', tail: 'right', padding: 20, lineHeight: 1.1, position: 'left', animIn: 'pop' }),
   tate: P('ショート', '縦書き・白フチ', { vertical: true, size: 104, weight: 900, bold: 4, color: '#ffffff', stroke: '#000000', strokeWidth: 20, lineHeight: 1.15, position: 'right', animIn: 'slide-down' }),
   'stamp-red': P('ショート', 'スタンプ・赤箱', { size: 160, weight: 900, bold: 4, color: '#111111', shape: 'box', fill: '#ff1010', border: '#111111', borderWidth: 10, radius: 0, padding: 24, rotate: 3, position: 'center', animIn: 'impact', animOut: 'none' }),
-  'header-title': P('ショート', '固定タイトル', { keepColor: true, size: 68, weight: 900, bold: 2, color: '#ffffff', stroke: '#000000', strokeWidth: 12, shape: 'band', fill: '#000000', padding: 18, position: 'top', animIn: 'none', animOut: 'none' }),
+  'header-title': P('ショート', '固定タイトル', { keepColor: true, pinned: true, size: 68, weight: 900, bold: 2, color: '#ffffff', stroke: '#000000', strokeWidth: 12, shape: 'band', fill: '#000000', padding: 18, position: 'top', animIn: 'none', animOut: 'none' }),
+  'kirinuki-title': P('ショート', '切り抜きタイトル（上の黒帯）', { keepColor: true, pinned: true, size: 88, weight: 900, bold: 3, lineHeight: 1.22, color: '#ffffff', hiColor: '#ff2a2a', stroke: '#000000', strokeWidth: 12, shape: 'band', fill: '#000000', padding: 24, position: 'top', animIn: 'none', animOut: 'none' }),
+  'react-red': P('ショート', 'リアクション・赤', { size: 124, weight: 900, bold: 5, lineHeight: 1.2, color: '#ff2020', hiColor: '#ffe500', stroke: '#ffffff', strokeWidth: 18, outerStroke: '#2a0505', outerStrokeWidth: 9, rotate: -4, position: 'center', animIn: 'slam', animOut: 'none' }),
+  scream: P('ショート', '叫び（オレンジ）', { size: 134, weight: 900, bold: 5, lineHeight: 1.18, gradient: ['#fff15a', '#ff7a00'], color: '#ffb000', stroke: '#ffffff', strokeWidth: 16, outerStroke: '#5a2600', outerStrokeWidth: 10, rotate: -3, position: 'center', animIn: 'slam', animOut: 'none', loop: 'shake' }),
+  tsukkomi: P('ショート', 'ツッコミ（青）', { size: 112, weight: 900, bold: 5, lineHeight: 1.2, color: '#1f6bff', hiColor: '#ff2a2a', stroke: '#ffffff', strokeWidth: 16, outerStroke: '#06122e', outerStrokeWidth: 8, rotate: 5, position: 'center', animIn: 'slam', animOut: 'none' }),
   'step-num': P('ショート', '手順・番号', { size: 74, weight: 900, bold: 1, color: '#ffffff', shape: 'pill', fill: '#1a5cff', padding: 20, position: 'upper', animIn: 'slide-right' }),
   note: P('ショート', '注釈（※）', { size: 40, weight: 800, color: '#ffffff', stroke: '#000000', strokeWidth: 7, position: 'bottom-left', animIn: 'fade' }),
   // ── 挿絵（画像を重ねるとき。テロップの「media」に画像素材を指定） ──
@@ -331,6 +337,7 @@ function normalizeTelop(raw, p, w, where) {
     if (raw.important === false) t.important = false;   // 飾り（セーフゾーンの外に出してよい）
     else { const k = cleanKeep(raw.keep, w, where); if (k !== undefined) t.keep = k; }   // 大事な部分だけ内側に
   }
+  normalizeSe(raw, t, w, where);
   Object.assign(t, cleanStyleProps(raw, w, where));
   delete t.label; delete t.cat; delete t.base;
   return t;

@@ -52,7 +52,7 @@ function safeZoneIssues(p, ctx) {
     for (const t of telopSampleTimes(tl, p.canvas.fps)) {
       ctx.save();
       let b;
-      const cam = cameraAt(p, t);
+      const cam = resolveTelop(p, tl).pinned ? { dx: 0, dy: 0, rot: 0, scale: 1 } : cameraAt(p, t);
       try { b = drawTelop(ctx, p, tl, t, undefined, cam); } finally { ctx.restore(); }
       if (!b) continue;
       if (b.flowing || b.free) { worst = null; break; }   // 流れるコメントと、飾りにした挿絵は対象外

@@ -132,6 +132,8 @@ details.more summary { cursor: pointer; color: #c5c8d2; font-size: 12px; padding
 .eff-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
 .eff-grid button { text-align: left; font-size: 12px; }
 .eff-grid button.cur { border-color: var(--effect); background: #3a2b52; }
+.react-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 4px 0 8px; }
+.react-grid button { font-size: 12px; padding: 6px 4px; }
 .info-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .info-table td { padding: 2px 0; color: #b4b8c4; }
 .info-table td:last-child { text-align: right; color: var(--text); }

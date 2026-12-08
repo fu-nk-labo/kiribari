@@ -56,13 +56,13 @@ function renderTimeline() {
   const tr = assignRows(p.telops, x => x.start, x => x.end);
   for (const t of p.telops) {
     const st = getStyle(p, t.style);
-    lanes.telop.append(tlItem('telop', t.id, t.start * z, (t.end - t.start) * z, 4 + tr.of.get(t.id) * ROW_H, `${t.media ? '🖼 ' : ''}${t.text.replace(/\n/g, ' ')}　[${st.label}]`));
+    lanes.telop.append(tlItem('telop', t.id, t.start * z, (t.end - t.start) * z, 4 + tr.of.get(t.id) * ROW_H, `${t.se ? '🔊 ' : ''}${t.media ? '🖼 ' : ''}${stripMarks(t.text).replace(/\n/g, ' ')}　[${st.label}]`));
   }
   // エフェクト
   const er = assignRows(p.effects, x => x.start, x => x.end);
   for (const e of p.effects) {
     const ef = EFFECTS[e.type];
-    lanes.effect.append(tlItem('effect', e.id, e.start * z, (e.end - e.start) * z, 4 + er.of.get(e.id) * ROW_H, (ef ? ef.label : e.type) + (e.sync ? `（${{ beat: '表拍', offbeat: '裏拍', both: '表裏' }[e.sync]}）` : '')));
+    lanes.effect.append(tlItem('effect', e.id, e.start * z, (e.end - e.start) * z, 4 + er.of.get(e.id) * ROW_H, (e.se ? '🔊 ' : '') + (ef ? ef.label : e.type) +(e.sync ? `（${{ beat: '表拍', offbeat: '裏拍', both: '表裏' }[e.sync]}）` : '')));
   }
   // 映像
   for (const l of layoutClips(p)) {

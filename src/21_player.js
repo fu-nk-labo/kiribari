@@ -96,12 +96,14 @@ const Player = {
     this.playing = true; this.t0 = S.t; this.n0 = performance.now();
     $('bPlay').textContent = '❚❚';
     this.sync(true);
+    SfxPlayer.start(S.p, S.t);
     const loop = () => {
       if (!this.playing) return;
       const dd = projectDuration(S.p);
       S.t = this.t0 + (performance.now() - this.n0) / 1000;
       if (S.t >= dd) { S.t = dd; this.pause(); return; }
       this.sync(false);
+      SfxPlayer.tick(S.p, S.t);
       drawPreview(); updatePlayhead(true); updateTimecode();
       this.raf = requestAnimationFrame(loop);
     };
@@ -111,12 +113,13 @@ const Player = {
     this.playing = false;
     cancelAnimationFrame(this.raf);
     pauseAllMedia();
+    SfxPlayer.stop();
     $('bPlay').textContent = '▶';
     this.refresh();
   },
   seek(t) {
     S.t = clamp(t, 0, projectDuration(S.p));
-    if (this.playing) { this.t0 = S.t; this.n0 = performance.now(); this.sync(true); }
+    if (this.playing) { this.t0 = S.t; this.n0 = performance.now(); this.sync(true); SfxPlayer.last = S.t; }
     this.refresh();
   },
   step(frames) { this.pause(); this.seek(Math.round(S.t * S.p.canvas.fps + frames) / S.p.canvas.fps); },
@@ -177,7 +180,7 @@ function setupPreviewInteraction() {
     if (e.buttons) return;
     const pt = previewPoint(e);
     const f = S.sel && findItem(S.p, S.sel);
-    const regionMode = f && f.kind === 'effect' && EFFECTS[f.item.type].region;
+    const regionMode = f && f.kind === 'effect' && (EFFECTS[f.item.type].region || EFFECTS[f.item.type].focus);
     const overTelop = previewBoxes.some(b => Math.abs(pt.x - b.cx) < b.w / 2 && Math.abs(pt.y - b.cy) < b.h / 2);
     c.classList.toggle('can-region', !!regionMode);
     c.classList.toggle('can-drag', !regionMode && overTelop);
@@ -188,6 +191,11 @@ function setupPreviewInteraction() {
     const pt = previewPoint(e), W = S.p.canvas.width, H = S.p.canvas.height;
     const f = S.sel && findItem(S.p, S.sel);
     const before = snapshot();
+    if (f && f.kind === 'effect' && EFFECTS[f.item.type].focus) {
+      // 寄る先（顔など）をクリックで決める
+      editSel(x => { x.x = r3(clamp(pt.x / W, 0, 1)); x.y = r3(clamp(pt.y / H, 0, 1)); });
+      return;
+    }
     if (f && f.kind === 'effect' && EFFECTS[f.item.type].region) {
       // 範囲を描く
       const id = f.item.id;

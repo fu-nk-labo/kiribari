@@ -42,6 +42,14 @@ function buildAiPrompt(p, request, opts = {}) {
   L.push('- 字幕と字幕の間は空けない（次の字幕が出るまで前の字幕を出しておく。ただし1秒以上話していない所は空けてよい）。');
   L.push('- 大事な言葉（数字・結論・名詞）は {　} で囲むと強調の色になります（例: "まずは{玉ねぎ}を"）。1枚に1か所まで。');
   L.push('- 強調・ツッコミ・効果音（例: カーン！ ドーン キラーン）には、演出系のスタイルやエフェクトを使うと効果的です。使いすぎず、ここぞという所に。');
+  L.push('');
+  L.push('## 迫力の出し方（大事）');
+  L.push('- 盛り上がる所（驚き・叫び・ツッコミ・オチ・結果発表）には、3つを同じ start で重ねる: ①目立つテロップ（"react-red" / "scream" / "tsukkomi" / "word-pop" / "kaan" / "stamp-red"）②カメラの演出（"snap-zoom" 顔アップ、"punch"、"impact"）③効果音（"se"）。さらに "lines"（集中線）や "speed"（スピード線）、"invert"（ネガ反転）を足すと強くなる。');
+  L.push('- 顔に寄るとき: "snap-zoom" / "punch" / "zoom-in" / "impact" / "lines" に "x", "y"（顔の位置。画面に対する割合 0〜1）を書くと、そこへ向かって寄る（集中線はそこへ集まる）。分からなければ省く（画面の真ん中）。');
+  L.push('- カットの切れ目（下の「映像の並び」の境目）には "zoom-trans"（切れ目の 0.15秒前〜0.15秒後）と "se": "whoosh" を付けるとテンポが出る。');
+  L.push('- 効果音: テロップにもエフェクトにも "se" を書くと、その start で鳴る。"seVolume"（0〜2、ふつう 1）。' + listKeys(SFX));
+  L.push('- 効果音の目安: 驚き・強調 "don"、ツッコミ・オチ "kaan"、爆発・大騒ぎ "boom"、発表 "dedon"、決め "chan"、場面転換 "whoosh" / "hyun"、テロップが出る "pop"、ひらめき "pico" / "kira"、正解 "pinpon"、不正解 "bubu"、落ち込み "zun"、とぼけ "boyon"。0.35秒以内に2つ重ねない。普通の字幕すべてには付けない（多すぎるとうるさい）。2〜4秒に1回くらいが目安。');
+  L.push('- 配信・ゲームの切り抜きでは、動画全体に出すタイトルを "kirinuki-title"（上の黒帯・2行。2行目の大事な言葉を {　} で赤に）にすると、それらしく見える。');
   if (vertical) {
     L.push('- ショート動画のコツ: 最初の1〜2秒に、続きを見たくなる一言（"hook" / "hook-red" スタイル）を置く。話し言葉の字幕は "short" か "karaoke"（読む所に色が付く）、大事な一語は "word-pop"。');
     L.push('- 会話は縦書きの吹き出し（"tate-bubble" / "tate-bubble-black"）、オチや拒否は "stamp-red" と effects の "grayout"（同じ start）で前の場面を灰色に沈めると効果的。動画全体に出すタイトルは "header-title"（start 0、end は動画の長さ）。');
@@ -53,6 +61,7 @@ function buildAiPrompt(p, request, opts = {}) {
   L.push('- "style": スタイル名（下の一覧から。省くと "default"）');
   L.push(`- "position": 置く場所。${listKeys(POSITIONS)}（省くとスタイルの既定）`);
   L.push('- "x", "y": 自由な位置（画面に対する割合 0〜1、テロップの中心）。position より優先');
+  L.push('- "se": 出るときに鳴らす効果音の名前（下の「迫力の出し方」）、"seVolume": 大きさ 0〜2');
   L.push(`- "animIn" / "animOut": 登場・退場の動き。${listKeys(ANIMATIONS)}`);
   L.push(`- "loop": 表示中ずっと続く動き。${listKeys(LOOPS)}`);
   L.push('- 見た目をその1枚だけ変えたいときは、下の「スタイルの項目」をテロップに直接書けます（例: "color": "#ff0000", "size": 90）');
@@ -80,6 +89,8 @@ function buildAiPrompt(p, request, opts = {}) {
   L.push('- ブラー・モザイクを一部だけにかけるとき: "x", "y", "w", "h"（画面に対する割合 0〜1。左上が x,y）');
   L.push('- 拍に合わせるもの（拍で〜）: "sync" = "beat"（表拍） / "offbeat"（裏拍） / "both"');
   L.push('- "color": フラッシュなどの色（省略可）');
+  L.push('- 顔などに寄るもの（"snap-zoom" "punch" "zoom-in" "zoom-out" "impact" "lines"）: "x", "y" = 寄る先（画面に対する割合 0〜1）');
+  L.push('- "se": 効果音の名前（start で鳴る）、"seVolume": 大きさ');
   L.push('- type の一覧: ' + Object.entries(EFFECTS).map(([k, v]) => `"${k}"=${v.label}${v.desc ? '（' + v.desc + '）' : ''}`).join(', '));
   L.push('');
   L.push('## この動画の情報');
@@ -122,10 +133,10 @@ function buildAiPrompt(p, request, opts = {}) {
     telops: [
       { start: 0.5, end: 3.0, text: '今日は\nカレーを作ります', style: 'title', position: 'center' },
       { start: 3.2, end: 5.0, text: 'まずは玉ねぎ', style: 'default' },
-      { start: 5.0, end: 6.2, text: 'カーン！', style: 'kaan', position: 'upper' },
-      { start: 6.5, end: 9.0, text: 'え、多くない？', style: 'bubble', position: 'top-right' },
+      { start: 5.0, end: 6.2, text: 'カーン！', style: 'kaan', position: 'upper', se: 'kaan' },
+      { start: 6.5, end: 8.0, text: 'え、多くない？', style: 'react-red', se: 'don' },
     ],
-    effects: [{ type: 'impact', start: 5.0, end: 5.8 }, { type: 'sparkle', start: 6.5, end: 9.0, strength: 0.7 }],
+    effects: [{ type: 'impact', start: 5.0, end: 5.8 }, { type: 'snap-zoom', start: 6.5, end: 7.6, x: 0.5, y: 0.35 }, { type: 'lines', start: 6.5, end: 7.6, x: 0.5, y: 0.35 }, { type: 'zoom-trans', start: 2.85, end: 3.15, se: 'whoosh' }],
   }, null, 1));
   L.push('```');
   L.push('');
