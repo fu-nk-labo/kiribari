@@ -6,7 +6,7 @@
  * ・テロップ1枚ごとに、スタイルの項目（color, size など）を直接書いて上書きできます。
  */
 
-const FONT_GOTHIC = '"Hiragino Kaku Gothic StdN","Hiragino Sans","Yu Gothic","YuGothic","Meiryo","Noto Sans JP",sans-serif';
+const FONT_GOTHIC = '"Hiragino Sans","Hiragino Kaku Gothic StdN","Noto Sans JP","Yu Gothic","YuGothic","Meiryo",sans-serif';
 const FONT_MINCHO = '"Hiragino Mincho ProN","Yu Mincho","YuMincho","BIZ UDPMincho","Noto Serif JP",serif';
 const FONT_ROUND = '"Hiragino Maru Gothic ProN","M PLUS Rounded 1c","Kosugi Maru","BIZ UDPGothic","Meiryo",sans-serif';
 const FONT_HAND = '"UD Digi Kyokasho NK-R","UD デジタル 教科書体 NK-R","Klee One","YuKyokasho","Hiragino Maru Gothic ProN",cursive';
@@ -19,8 +19,8 @@ const FONT_CHOICES = [
 /** スタイルの全項目と既定値。size などの長さは「画面の短い辺が 1080px のとき」の px */
 const BASE_STYLE = {
   label: '', cat: '',
-  font: FONT_GOTHIC, size: 64, weight: 800, italic: false,
-  color: '#ffffff', gradient: null,
+  font: FONT_GOTHIC, size: 64, weight: 800, italic: false, bold: 0,
+  color: '#ffffff', gradient: null, hiColor: '#ffe500',
   stroke: '', strokeWidth: 0, outerStroke: '', outerStrokeWidth: 0,
   glow: '', glowSize: 20,
   shadow: '', shadowX: 0, shadowY: 0, shadowBlur: 10,
@@ -34,8 +34,8 @@ const BASE_STYLE = {
 /** 項目ごとの型。AI や JSON から来た値はこの型でチェックします */
 const STYLE_FIELDS = {
   label: 'text', cat: 'text', base: 'text', font: 'text',
-  size: [8, 400], weight: [100, 900], italic: 'bool',
-  color: 'color', gradient: 'colors',
+  size: [8, 400], weight: [100, 900], italic: 'bool', bold: [0, 30],
+  color: 'color', gradient: 'colors', hiColor: 'color',
   stroke: 'color', strokeWidth: [0, 80], outerStroke: 'color', outerStrokeWidth: [0, 60],
   glow: 'color', glowSize: [0, 120],
   shadow: 'color', shadowX: [-80, 80], shadowY: [-80, 80], shadowBlur: [0, 120],
@@ -115,22 +115,22 @@ const LOOPS = {
 const P = (cat, label, o) => Object.assign({ cat, label }, o);
 const STYLE_PRESETS = {
   // ── ショート（縦動画向け。太く大きく、1行10文字前後） ──
-  short: P('ショート', 'ショート標準', { size: 76, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 14, position: 'lower', animIn: 'pop', animOut: 'none' }),
-  'short-yellow': P('ショート', 'ショート強調・黄', { size: 84, weight: 900, color: '#ffe500', stroke: '#000000', strokeWidth: 15, position: 'lower', animIn: 'pop', animOut: 'none' }),
-  karaoke: P('ショート', 'カラオケ字幕', { size: 72, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 14, accent: '#ffe500', position: 'lower', animIn: 'none', animOut: 'none', loop: 'karaoke' }),
-  'karaoke-pink': P('ショート', 'カラオケ・ピンク', { size: 72, weight: 900, color: '#ffffff', stroke: '#2a0018', strokeWidth: 14, accent: '#ff4fa3', position: 'lower', animIn: 'none', animOut: 'none', loop: 'karaoke' }),
-  hook: P('ショート', '冒頭フック', { size: 92, weight: 900, color: '#111111', shape: 'box', fill: '#ffe500', radius: 10, padding: 22, position: 'upper', animIn: 'impact', rotate: -2 }),
-  'hook-red': P('ショート', 'フック・赤', { size: 92, weight: 900, color: '#ffffff', shape: 'box', fill: '#e60033', radius: 10, padding: 22, position: 'upper', animIn: 'impact', loop: 'pulse' }),
-  'word-pop': P('ショート', '一言ドン', { size: 120, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 18, shadow: 'rgba(0,0,0,0.5)', shadowY: 8, shadowBlur: 10, position: 'center', animIn: 'pop', animOut: 'none' }),
-  'short-band': P('ショート', '字幕帯', { size: 56, weight: 800, color: '#ffffff', shape: 'box', fill: 'rgba(0,0,0,0.62)', radius: 12, padding: 18, position: 'lower', animIn: 'fade' }),
-  'comment-reply': P('ショート', 'コメント返信', { size: 44, weight: 800, color: '#111111', shape: 'chat', fill: '#ffffff', tail: 'bottom-left', padding: 22, position: 'upper', animIn: 'pop' }),
-  'tate-bubble': P('ショート', '縦書き吹き出し・赤', { vertical: true, size: 110, weight: 900, color: '#ff1a1a', stroke: '#111111', strokeWidth: 14, shape: 'oval', fill: '#ffffff', tail: 'left', padding: 20, lineHeight: 1.1, position: 'right', animIn: 'pop' }),
-  'tate-bubble-black': P('ショート', '縦書き吹き出し・黒', { vertical: true, size: 100, weight: 900, color: '#111111', shape: 'oval', fill: '#ffffff', tail: 'right', padding: 20, lineHeight: 1.1, position: 'left', animIn: 'pop' }),
-  tate: P('ショート', '縦書き・白フチ', { vertical: true, size: 96, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 14, lineHeight: 1.15, position: 'right', animIn: 'slide-down' }),
-  'stamp-red': P('ショート', 'スタンプ・赤箱', { size: 150, weight: 900, color: '#111111', shape: 'box', fill: '#ff1010', border: '#111111', borderWidth: 10, radius: 0, padding: 24, rotate: 3, position: 'center', animIn: 'impact', animOut: 'none' }),
-  'header-title': P('ショート', '固定タイトル', { keepColor: true, size: 58, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 10, shape: 'band', fill: '#000000', padding: 18, position: 'top', animIn: 'none', animOut: 'none' }),
-  'step-num': P('ショート', '手順・番号', { size: 64, weight: 900, color: '#ffffff', shape: 'pill', fill: '#1a5cff', padding: 20, position: 'upper', animIn: 'slide-right' }),
-  note: P('ショート', '注釈（※）', { size: 36, weight: 700, color: '#ffffff', stroke: '#000000', strokeWidth: 7, position: 'bottom-left', animIn: 'fade' }),
+  short: P('ショート', 'ショート標準', { size: 96, weight: 900, bold: 4, lineHeight: 1.32, color: '#ffffff', stroke: '#000000', strokeWidth: 20, shadow: 'rgba(0,0,0,0.35)', shadowY: 6, shadowBlur: 8, position: 'lower', animIn: 'pop', animOut: 'none' }),
+  'short-yellow': P('ショート', 'ショート強調・黄', { size: 104, weight: 900, bold: 4, lineHeight: 1.32, color: '#ffe500', hiColor: '#ff3b3b', stroke: '#000000', strokeWidth: 22, shadow: 'rgba(0,0,0,0.35)', shadowY: 6, shadowBlur: 8, position: 'lower', animIn: 'pop', animOut: 'none' }),
+  karaoke: P('ショート', 'カラオケ字幕', { size: 90, weight: 900, bold: 4, lineHeight: 1.32, color: '#ffffff', stroke: '#000000', strokeWidth: 20, accent: '#ffe500', position: 'lower', animIn: 'none', animOut: 'none', loop: 'karaoke' }),
+  'karaoke-pink': P('ショート', 'カラオケ・ピンク', { size: 90, weight: 900, bold: 4, lineHeight: 1.32, color: '#ffffff', stroke: '#2a0018', strokeWidth: 20, accent: '#ff4fa3', position: 'lower', animIn: 'none', animOut: 'none', loop: 'karaoke' }),
+  hook: P('ショート', '冒頭フック', { size: 100, weight: 900, bold: 1.5, color: '#111111', hiColor: '#e60033', shape: 'box', fill: '#ffe500', radius: 10, padding: 22, position: 'upper', animIn: 'impact', rotate: -2 }),
+  'hook-red': P('ショート', 'フック・赤', { size: 100, weight: 900, bold: 1.5, color: '#ffffff', shape: 'box', fill: '#e60033', radius: 10, padding: 22, position: 'upper', animIn: 'impact', loop: 'pulse' }),
+  'word-pop': P('ショート', '一言ドン', { size: 170, weight: 900, bold: 7, color: '#ffffff', stroke: '#000000', strokeWidth: 26, shadow: 'rgba(0,0,0,0.5)', shadowY: 8, shadowBlur: 10, position: 'center', animIn: 'pop', animOut: 'none' }),
+  'short-band': P('ショート', '字幕帯', { size: 66, weight: 900, color: '#ffffff', shape: 'box', fill: 'rgba(0,0,0,0.62)', radius: 12, padding: 18, position: 'lower', animIn: 'fade' }),
+  'comment-reply': P('ショート', 'コメント返信', { size: 52, weight: 900, color: '#111111', shape: 'chat', fill: '#ffffff', tail: 'bottom-left', padding: 22, position: 'upper', animIn: 'pop' }),
+  'tate-bubble': P('ショート', '縦書き吹き出し・赤', { vertical: true, size: 110, weight: 900, bold: 3, color: '#ff1a1a', stroke: '#111111', strokeWidth: 16, shape: 'oval', fill: '#ffffff', tail: 'left', padding: 20, lineHeight: 1.1, position: 'right', animIn: 'pop' }),
+  'tate-bubble-black': P('ショート', '縦書き吹き出し・黒', { vertical: true, size: 100, weight: 900, bold: 2, color: '#111111', shape: 'oval', fill: '#ffffff', tail: 'right', padding: 20, lineHeight: 1.1, position: 'left', animIn: 'pop' }),
+  tate: P('ショート', '縦書き・白フチ', { vertical: true, size: 104, weight: 900, bold: 4, color: '#ffffff', stroke: '#000000', strokeWidth: 20, lineHeight: 1.15, position: 'right', animIn: 'slide-down' }),
+  'stamp-red': P('ショート', 'スタンプ・赤箱', { size: 160, weight: 900, bold: 4, color: '#111111', shape: 'box', fill: '#ff1010', border: '#111111', borderWidth: 10, radius: 0, padding: 24, rotate: 3, position: 'center', animIn: 'impact', animOut: 'none' }),
+  'header-title': P('ショート', '固定タイトル', { keepColor: true, size: 68, weight: 900, bold: 2, color: '#ffffff', stroke: '#000000', strokeWidth: 12, shape: 'band', fill: '#000000', padding: 18, position: 'top', animIn: 'none', animOut: 'none' }),
+  'step-num': P('ショート', '手順・番号', { size: 74, weight: 900, bold: 1, color: '#ffffff', shape: 'pill', fill: '#1a5cff', padding: 20, position: 'upper', animIn: 'slide-right' }),
+  note: P('ショート', '注釈（※）', { size: 40, weight: 800, color: '#ffffff', stroke: '#000000', strokeWidth: 7, position: 'bottom-left', animIn: 'fade' }),
   // ── 挿絵（画像を重ねるとき。テロップの「media」に画像素材を指定） ──
   img: P('挿絵', '挿絵', { shadow: 'rgba(0,0,0,0.45)', shadowBlur: 18, shadowY: 6, position: 'center', animIn: 'pop' }),
   'img-card': P('挿絵', '挿絵・白い台紙', { shape: 'box', fill: '#ffffff', radius: 16, padding: 14, position: 'center', animIn: 'pop' }),
@@ -145,7 +145,7 @@ const STYLE_PRESETS = {
   'green-edge': P('基本', '緑フチ', { size: 70, weight: 900, color: '#ffffff', stroke: '#13a34a', strokeWidth: 12, outerStroke: '#ffffff', outerStrokeWidth: 6 }),
   subtitle: P('基本', '字幕', { size: 46, weight: 700, color: '#ffffff', stroke: '#000000', strokeWidth: 6 }),
   cinema: P('基本', 'シネマ字幕', { font: FONT_MINCHO, size: 42, weight: 500, color: '#f4f4f4', shadow: 'rgba(0,0,0,0.9)', shadowBlur: 8, shadowY: 2 }),
-  title: P('基本', '大見出し', { size: 130, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 16, shadow: 'rgba(0,0,0,0.5)', shadowY: 8, shadowBlur: 14, position: 'center', animIn: 'zoom' }),
+  title: P('基本', '大見出し', { size: 160, weight: 900, bold: 6, color: '#ffffff', stroke: '#000000', strokeWidth: 24, shadow: 'rgba(0,0,0,0.5)', shadowY: 8, shadowBlur: 14, position: 'center', animIn: 'zoom' }),
   mincho: P('基本', '明朝', { font: FONT_MINCHO, size: 76, weight: 700, color: '#ffffff', shadow: 'rgba(0,0,0,0.85)', shadowBlur: 16 }),
   outline: P('基本', '白抜き', { size: 84, weight: 900, color: 'rgba(0,0,0,0)', stroke: '#ffffff', strokeWidth: 5 }),
   hand: P('基本', '手書き風', { font: FONT_HAND, size: 66, weight: 700, color: '#222222', stroke: '#ffffff', strokeWidth: 12, rotate: -3 }),
@@ -182,7 +182,7 @@ const STYLE_PRESETS = {
   fire: P('演出', '炎', { size: 86, weight: 900, gradient: ['#fff200', '#ff8a00', '#e60000'], stroke: '#2a0000', strokeWidth: 10, deco: 'fire', loop: 'shake', animIn: 'slide-up' }),
   ice: P('演出', '氷', { size: 86, weight: 900, gradient: ['#ffffff', '#9be7ff', '#2f8bd8'], stroke: '#0b2a4a', strokeWidth: 10, deco: 'sparkle', decoColor: '#dff8ff' }),
   rainbow: P('演出', '虹色', { size: 80, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 12, loop: 'rainbow' }),
-  kaan: P('演出', 'カーン！', { size: 124, weight: 900, italic: true, color: '#ffffff', stroke: '#000000', strokeWidth: 16, outerStroke: '#ffe500', outerStrokeWidth: 8, rotate: -6, deco: 'burst', animIn: 'impact', position: 'center' }),
+  kaan: P('演出', 'カーン！', { size: 140, weight: 900, bold: 5, italic: true, color: '#ffffff', stroke: '#000000', strokeWidth: 20, outerStroke: '#ffe500', outerStrokeWidth: 8, rotate: -6, deco: 'burst', animIn: 'impact', position: 'center' }),
   dokan: P('演出', 'ドカン', { size: 104, weight: 900, color: '#e60000', stroke: '#ffffff', strokeWidth: 10, shape: 'shout', fill: '#ffcf00', border: '#e60000', borderWidth: 8, padding: 50, animIn: 'impact', loop: 'tremble', position: 'center' }),
   kirakira: P('演出', 'キラキラ', { size: 78, weight: 900, color: '#ffffff', stroke: '#ff5fb0', strokeWidth: 10, outerStroke: '#ffffff', outerStrokeWidth: 5, deco: 'sparkle', decoColor: '#ffffff', loop: 'float', animIn: 'pop' }),
   love: P('演出', 'ラブ', { size: 80, weight: 900, gradient: ['#ffe0f0', '#ff4fa3'], stroke: '#ffffff', strokeWidth: 10, deco: 'hearts', loop: 'pulse', animIn: 'pop' }),

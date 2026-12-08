@@ -45,6 +45,28 @@ function selectBox(options, value, onSet) {
   for (const o of options) s.append(h('option', { value: o.value, selected: o.value === value }, o.label));
   return s;
 }
+/* パソコンに入っている書体（極太の見出し用フォントなど）を使う。一覧は Chrome・Edge だけ（許可を求められます）。名前を書いてもよい */
+let localFonts = null;
+async function loadLocalFonts() {
+  if (localFonts) return localFonts;
+  if (!window.queryLocalFonts) { toast('このブラウザでは書体の一覧を読めません（Chrome・Edge で使えます）。書体の名前を直接書くこともできます', 'warn'); return []; }
+  try { localFonts = [...new Set((await window.queryLocalFonts()).map(f => f.family))].sort((a, b) => a.localeCompare(b, 'ja')); }
+  catch (e) { toast('書体の一覧を読めませんでした（許可されなかったなど）', 'warn'); return []; }
+  return localFonts;
+}
+const fontValue = fam => `"${String(fam).replace(/["\\]/g, '').trim()}",${FONT_GOTHIC}`;
+const fontFamilyOf = v => { const m = /^"([^"]+)"/.exec(v || ''); return m && !FONT_CHOICES.some(f => f.value === v) ? m[1] : ''; };
+function fontPicker(cur, onPick) {
+  const list = h('datalist', { id: 'localFontList' }, ...(localFonts || []).map(f => h('option', { value: f })));
+  const inp = h('input', { type: 'text', list: 'localFontList', placeholder: '書体の名前（例: Noto Sans JP）', value: fontFamilyOf(cur),
+    onchange: e => { const v = e.target.value.trim(); if (v) onPick(v); } });
+  const btn = h('button', { class: 'small', title: 'パソコンに入っている書体の一覧を読む', onclick: async () => {
+    const fams = await loadLocalFonts();
+    list.replaceChildren(...fams.map(f => h('option', { value: f })));
+    if (fams.length) { toast(`${fams.length} 個の書体を読みました。欄に名前の一部を入れると候補が出ます`, 'ok'); inp.focus(); }
+  } }, '一覧');
+  return [inp, list, btn];
+}
 const opts = obj => Object.entries(obj).map(([value, v]) => ({ value, label: typeof v === 'string' ? v : v.label }));
 /** 選んでいる項目を編集する（記録付き） */
 function editSel(fn, merge, keepInspector) {
@@ -109,7 +131,16 @@ function renderTelopPanel(box, t) {
     }
     box.append(adv);
   } else {
-    box.append(h('textarea', { rows: 3, placeholder: '文字（改行できます）', oninput: e => editSel(x => { x.text = e.target.value || ' '; }, 'text', true) }, t.text));
+    const ta = h('textarea', { rows: 3, placeholder: '文字（改行できます）', oninput: e => editSel(x => { x.text = e.target.value || ' '; }, 'text', true) }, t.text);
+    box.append(ta);
+    // 大事な言葉だけ色を変える: 文字を選んで押すと {　} で囲む
+    box.append(h('div', { class: 'row-btns' },
+      h('button', { class: 'small', title: '選んだ言葉を {　} で囲み、強調の色にします', onmousedown: e => e.preventDefault(), onclick: () => {
+        const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd;
+        if (a === b) { toast('色を変えたい言葉を選んでから押してください', 'warn'); return; }
+        editSel(x => { x.text = v.slice(0, a) + '{' + v.slice(a, b) + '}' + v.slice(b); });
+      } }, '選んだ言葉を強調'),
+      h('span', { class: 'muted small' }, '{　} で囲んだ言葉は強調の色になります')));
   }
   box.append(...timingRows(t));
 
@@ -146,9 +177,12 @@ function renderTelopPanel(box, t) {
   const ov = (label, key, ctl) => row(label, ...[].concat(ctl), t[key] !== undefined ? h('button', { class: 'reset', title: 'スタイルの値に戻す', onclick: () => editSel(x => { delete x[key]; }) }, '戻す') : null);
   const color = key => h('input', { type: 'color', value: toHex(st[key]), oninput: e => editSel(x => { x[key] = e.target.value; }, 'c' + key, true), onchange: () => renderInspector() });
   more.append(...[
-    ov('書体', 'font', selectBox([...FONT_CHOICES, ...(FONT_CHOICES.some(f => f.value === st.font) ? [] : [{ label: 'その他', value: st.font }])], st.font, v => editSel(x => { x.font = v; }))),
+    ov('書体', 'font', selectBox([...FONT_CHOICES, ...(FONT_CHOICES.some(f => f.value === st.font) ? [] : [{ label: fontFamilyOf(st.font) || 'その他', value: st.font }])], st.font, v => editSel(x => { x.font = v; }))),
+    row('パソコンの書体', fontPicker(st.font, fam => editSel(x => { x.font = fontValue(fam); }))),
     ov('大きさ', 'size', rangeBox(st.size, 12, 240, 1, live('size', (x, v) => { x.size = v; }), v => String(Math.round(v)))),
     ov('文字の色', 'color', [color('color'), st.gradient ? h('span', { class: 'muted' }, 'グラデ') : null]),
+    ov('強調の色', 'hiColor', [color('hiColor'), h('span', { class: 'muted' }, '文字を {　} で囲んだ所')]),
+    ov('文字の太さ', 'bold', rangeBox(st.bold || 0, 0, 12, 0.5, live('bold', (x, v) => { x.bold = v; }), v => v ? '+' + v : 'ふつう')),
     ov('フチの色', 'stroke', color('stroke')),
     ov('フチの太さ', 'strokeWidth', rangeBox(st.strokeWidth, 0, 40, 1, live('sw', (x, v) => { x.strokeWidth = v; }), v => String(Math.round(v)))),
     ov('形', 'shape', selectBox(opts(SHAPES), st.shape, v => editSel(x => { x.shape = v; if (v !== 'none' && !st.fill) x.fill = '#ffffff'; }))),
@@ -304,6 +338,30 @@ function renderSettings(box) {
   box.append(h('div', { class: 'row-btns' },
     h('button', { class: 'small', onclick: () => $('fSubs').click() }, '字幕(SRT/VTT)を読み込む'),
     h('button', { class: 'small', disabled: !p.telops.length || null, onclick: () => downloadBlob(new Blob([toSrt(p.telops)], { type: 'text/plain' }), (p.title || 'telops') + '.srt') }, 'SRT で保存')));
+  // 声に合わせる: 動画の音から話している区間を探し、字幕の出入りをそろえる
+  const hasVoice = p.clips.some(x => { const m = getMedia(x.media); return m && m.kind === 'video' && !isMissing(m); });
+  box.append(h('div', { class: 'row-btns' },
+    h('button', { class: 'small', disabled: !hasVoice || !p.telops.length || null, title: '字幕の出始め・終わりを、近くの「話し始め・話し終わり」にそろえます', onclick: async () => {
+      const ranges = await detectSpeech();
+      if (!ranges.length) { toast('話している所が見つかりませんでした', 'warn'); return; }
+      let n = 0; commit(pp => { n = snapTelopsToSpeech(pp, ranges); });
+      toast(n ? `${n} 枚の字幕を声に合わせました（Ctrl+Z で戻せます）` : '合わせる字幕はありませんでした（もう合っているか、離れすぎています）', n ? 'ok' : '');
+    } }, '🎤 字幕を声に合わせる')));
+  const tr = h('details', { class: 'more' }, h('summary', {}, '文字起こし・台本から字幕を作る（AI なし）'));
+  const trText = h('textarea', { rows: 5, placeholder: '話している言葉を貼ってください（改行や「、」「。」で区切ります）\n例）今日は家にある物だけで本格カレーを作ります。まずは玉ねぎをあめ色になるまで炒めます' });
+  const trStyle = selectBox(allStyleNames(p).map(n => ({ value: n, label: getStyle(p, n).label || n })), isPortrait916(p) ? 'short' : 'default', () => {});
+  tr.append(trText, row('スタイル', trStyle), h('div', { class: 'row-btns' },
+    h('button', { class: 'small', disabled: !hasVoice || null, onclick: async () => {
+      const chunks = splitTranscript(trText.value, isPortrait916(p) ? 18 : 30);
+      if (!chunks.length) { toast('文字を貼ってください', 'warn'); return; }
+      const ranges = await detectSpeech();
+      if (!ranges.length) { toast('話している所が見つかりませんでした', 'warn'); return; }
+      const caps = timeCaptions(chunks, ranges);
+      commit(pp => { for (const c of caps) pp.telops.push({ id: nextId('t', pp.telops), start: c.start, end: c.end, text: c.text, style: trStyle.value }); pp.telops.sort((a, b) => a.start - b.start); });
+      toast(`${caps.length} 枚の字幕を、話している所に合わせて置きました（Ctrl+Z で戻せます）`, 'ok');
+    } }, '字幕を作る'),
+    h('span', { class: 'muted small' }, hasVoice ? '声の大きさから話している所を探して、文字数に合わせて時間を分けます' : '音のある動画をタイムラインに置くと使えます')));
+  box.append(tr);
   const bt = beatTimes(p);
   box.append(h('div', { class: 'row-btns' },
     h('span', { class: 'muted' }, '全テロップを'),

@@ -72,7 +72,7 @@ function writeOut(text, flags, inFile) {
 }
 
 const short = (s, n = 16) => { const a = Array.from(String(s).replace(/\s+/g, ' ')); return a.length > n ? a.slice(0, n).join('') + '…' : a.join(''); };
-const visibleChars = s => Array.from(String(s).replace(/\s+/g, '')).length;
+const visibleChars = s => Array.from(String(s).replace(/[\s{}]+/g, '')).length;   // {言葉} の印は数えない
 
 /**
  * プロジェクトの問題を集める。level: error（直さないと出ない・壊れる）/ warn（見る人が困る）/ note（目安）

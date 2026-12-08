@@ -44,20 +44,24 @@ function relink(mediaId) {
 }
 
 /* ---------- AI ---------- */
-function aiCurrentPrompt() {
+async function aiCurrentPrompt() {
   const mode = document.querySelector('input[name=aiMode]:checked').value;
-  return buildAiPrompt(S.p, $('aiRequest').value, { mode, includeCurrent: $('aiIncludeCurrent').checked });
+  // 話している区間も渡す（字幕の時間を声に合わせてもらうため）
+  let speech = [];
+  try { speech = await detectSpeech(); } catch (_) { speech = []; }
+  return buildAiPrompt(S.p, $('aiRequest').value, { mode, includeCurrent: $('aiIncludeCurrent').checked, speech });
 }
 function setupAiDialog() {
   $('bAi').onclick = () => {
     $('aiRequest').value = localStorage.getItem('kiribari:aiRequest') || '';
     $('aiResult').textContent = ''; $('aiWarnings').innerHTML = '';
     $('dlgAi').showModal();
+    detectSpeech().catch(() => {});   // 先に調べておく（コピーをすぐにできるように）
   };
   $('aiRequest').oninput = e => localStorage.setItem('kiribari:aiRequest', e.target.value);
-  $('bAiShow').onclick = () => { const ta = $('aiPrompt'); ta.hidden = !ta.hidden; ta.value = aiCurrentPrompt(); };
+  $('bAiShow').onclick = async () => { const ta = $('aiPrompt'); ta.hidden = !ta.hidden; ta.value = await aiCurrentPrompt(); };
   $('bAiCopy').onclick = async () => {
-    const text = aiCurrentPrompt();
+    const text = await aiCurrentPrompt();
     $('aiPrompt').value = text;
     try { await navigator.clipboard.writeText(text); toast('コピーしました。AI のチャットに貼り付けてください', 'ok'); }
     catch (_) { const ta = $('aiPrompt'); ta.hidden = false; ta.focus(); ta.select(); document.execCommand('copy'); toast('コピーしました（できていなければ下の欄から手でコピーしてください）'); }

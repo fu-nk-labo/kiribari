@@ -162,6 +162,22 @@ async function detectBeatsFor(mediaId, quiet) {
 }
 
 /** ジェットカット: 映像クリップの無音を切って詰める（1回の「元に戻す」で全部戻る） */
+/** 話している区間（タイムラインの秒）。映像の並びが変わらない間は覚えておく */
+async function detectSpeech() {
+  const key = JSON.stringify([S.p.clips.map(c => [c.media, c.in, c.out]), S.jet.threshold]);
+  if (S.speech && S.speech.key === key) return S.speech.ranges;
+  const perClip = {};
+  for (const c of S.p.clips) {
+    const m = getMedia(c.media);
+    if (!m || m.kind !== 'video' || isMissing(m)) continue;
+    const buf = await decodeMediaAudio(m.id, 22050);
+    if (buf) perClip[c.id] = findSoundRanges(buf, c.in, c.out, Object.assign({}, S.jet, SPEECH_OPT));
+  }
+  const ranges = speechOnTimeline(S.p, perClip);
+  S.speech = { key, ranges };
+  return ranges;
+}
+
 async function jetCut(ids) {
   if (!ids.length) return;
   Player.pause();

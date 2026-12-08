@@ -49,7 +49,7 @@ KIRIBARI の編集内容はすべて1つの JSON で表せます。「保存」�
 | 項目 | 意味 |
 |---|---|
 | `start`, `end` | 表示する時間（`end` の代わりに `duration` でも可） |
-| `text` | 文字（必須）。改行は `\n` |
+| `text` | 文字（必須）。改行は `\n`。`{言葉}` と囲むと、その言葉だけ `hiColor` の色になる（強調。1枚に1か所まで） |
 | `style` | スタイル名（組み込み約60種か、`styles` に書いた独自スタイル）。省略時 `default` |
 | `position` | `bottom` `lower` `center` `upper` `top` `top-left` `top-right` `left` `right` `bottom-left` `bottom-right` |
 | `x`, `y` | 自由な位置（画面に対する割合。0〜1。テロップの中心）。`position` より優先 |
@@ -76,6 +76,8 @@ KIRIBARI の編集内容はすべて1つの JSON で表せます。「保存」�
 | `font` | 文字 | CSS のフォント指定 |
 | `size` | 8〜400 | 文字の大きさ（画面の短い辺が 1080px のときの px） |
 | `weight` | 100〜900 | 太さ |
+| `bold` | 0〜30 | 文字をさらに太らせる（文字の色で縁取る。ショート向けの極太） |
+| `hiColor` | 色 | `{言葉}` で囲んだ言葉の色（既定 `#ffe500`） |
 | `italic` | true/false | 斜体 |
 | `color` | 色 | 文字の色 |
 | `gradient` | 色の配列 | 上から下へのグラデーション（2〜5色） |

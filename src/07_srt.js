@@ -25,5 +25,5 @@ function srtTime(t) {
 
 function toSrt(telops) {
   return [...telops].sort((a, b) => a.start - b.start)
-    .map((t, i) => `${i + 1}\n${srtTime(t.start)} --> ${srtTime(t.end)}\n${t.text}\n`).join('\n');
+    .map((t, i) => `${i + 1}\n${srtTime(t.start)} --> ${srtTime(t.end)}\n${stripMarks(t.text)}\n`).join('\n');
 }

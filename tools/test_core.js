@@ -11,7 +11,7 @@ const src = files.map(f => fs.readFileSync(path.join(root, 'src', f), 'utf8')).j
 const names = ['parseTime', 'fmtTime', 'newProject', 'normalizeProject', 'projectDuration', 'clipAtTime', 'layoutClips', 'STYLE_PRESETS', 'getStyle',
   'normalizeTelop', 'resolveTelop', 'EFFECTS', 'normalizeEffect', 'beatTimes', 'detectBeats', 'quantizeTelops', 'parseSubtitles', 'toSrt',
   'buildAiPrompt', 'extractAiJson', 'applyAiReply', 'Mp4Muxer', 'cameraAt', 'nextId', 'ANIMATIONS', 'LOOPS', 'SHAPES', 'DECOS',
-  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds', 'SAFE_AREAS', 'ZONE_KINDS', 'zonesHit', 'wrapVertical', 'telopFilterAt', 'contentFilterAt', 'drawTelop', 'drawFrame', 'keepRect', 'KEEP_AREAS'];
+  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds', 'SAFE_AREAS', 'ZONE_KINDS', 'zonesHit', 'wrapVertical', 'telopFilterAt', 'contentFilterAt', 'drawTelop', 'drawFrame', 'keepRect', 'parseMarks', 'lineStarts', 'splitTranscript', 'timeCaptions', 'speechOnTimeline', 'snapTelopsToSpeech', 'KEEP_AREAS'];
 const K = new Function(src + '\nreturn {' + names.join(',') + '};')();
 
 let n = 0;
@@ -325,6 +325,37 @@ test('確認コマンド（tools/kiribari.js check）', () => {
   for (const k of ['warn:speed', 'warn:lines', 'warn:overlap', 'warn:offscreen', 'error:range']) assert.ok(kinds.includes(k), k + ' ' + kinds);
   const { project: q } = CK.normalizeProject({ canvas: { width: 1080, height: 1920 }, telops: [{ start: 0, end: 2, text: '今日は', style: 'hook' }, { start: 2, end: 4, text: 'まずは玉ねぎ', style: 'short' }] });
   assert.deepStrictEqual(C.checkProject(CK, q, []).items.filter(x => x.level !== 'note'), []);
+});
+
+test('強調 {言葉} と、声に合わせた字幕', () => {
+  const m = K.parseMarks('まずは{玉ねぎ}を\nいためる');
+  assert.strictEqual(m.plain, 'まずは玉ねぎを\nいためる');
+  assert.deepStrictEqual(m.hi.slice(0, 7), [false, false, false, true, true, true, false]);
+  assert.deepStrictEqual(K.lineStarts(m.plain, ['まずは玉ねぎを', 'いためる']), [0, 8]);
+  assert.ok(!K.toSrt([{ start: 0, end: 1, text: 'a{b}c' }]).includes('{'), 'SRT には印を入れない');
+  const p = K.newProject();
+  p.telops = [{ id: 't', start: 0, end: 2, text: '{9割}が知らない{裏ワザ}', style: 'short' }];
+  assert.ok(K.drawTelop(fakeCtx(), p, p.telops[0], 1), '強調付きでも描ける');
+  // 文字起こしを分ける: 句読点で切り、文末の「。」は取る
+  assert.deepStrictEqual(K.splitTranscript('今日はカレーを作ります。まずは玉ねぎをあめ色になるまでじっくり炒めていきます。', 18),
+    ['今日はカレーを作ります', 'まずは玉ねぎをあめ色になるまで', 'じっくり炒めていきます']);
+  // 話している区間に、文字数に合わせて割り当てる（重ならない・区間の切れ目にそろう）
+  const ranges = [[0.5, 2.5], [3.0, 6.0]];
+  const caps = K.timeCaptions(['あいうえお', 'かきくけこさしすせそ'], ranges);
+  assert.strictEqual(caps.length, 2);
+  assert.strictEqual(caps[0].start, 0.5);
+  assert.ok(caps[0].end <= caps[1].start + 1e-9 && caps[1].end <= 6.0 + 1e-9, JSON.stringify(caps));
+  // 声の間（ま）があれば、字幕の切れ目はそこへ寄る。2枚目は無音の途中からではなく、次の声から始まる
+  const talk = [[0, 1.54], [2.98, 4.23], [4.97, 6]];
+  const c3 = K.timeCaptions(['今日はカレーを作ります', '隠し味にコーヒーを入れます', 'コクが出ておいしい'], talk);
+  assert.deepStrictEqual(c3.map(c => [c.start, c.end]), [[0, 1.54], [2.98, 4.97], [4.97, 6]], JSON.stringify(c3));
+  // クリップの中の秒 → タイムラインの秒（カット済みの2つ目のクリップは前のクリップの後ろ）
+  const q = { clips: [{ id: 'a', media: 'm', in: 10, out: 14 }, { id: 'b', media: 'm', in: 0, out: 3 }] };
+  assert.deepStrictEqual(K.speechOnTimeline(q, { a: [[11, 13]], b: [[0.5, 2]] }), [[1, 3], [4.5, 6]]);
+  // 今の字幕の出入りを近い切れ目へ
+  const r = { telops: [{ id: 'x', start: 0.7, end: 2.3, text: 'a' }, { id: 'y', start: 4, end: 5, text: 'b' }] };
+  assert.strictEqual(K.snapTelopsToSpeech(r, ranges, 0.35), 1);
+  assert.deepStrictEqual([r.telops[0].start, r.telops[0].end, r.telops[1].start], [0.5, 2.5, 4]);
 });
 
 test('MP4 の組み立て（箱の構造）', () => {

@@ -38,6 +38,9 @@ function buildAiPrompt(p, request, opts = {}) {
   else L.push('- 1枚のテロップは読める長さに（目安: 1行16〜20文字、2行まで）。長い文は分けて、時間を区切ってください。改行は \\n。');
   L.push('- 表示時間は 1秒あたり 6〜8文字 が読める速さです。短くても 0.8秒 以上にしてください。');
   L.push('- 同じ時間に2枚以上出すときは position を変えて重ならないようにしてください。');
+  L.push('- 話し言葉の字幕の作り方: 話した言葉をそのまま使い、「えー」「あの」などの言いよどみは省く。文末の「。」は付けない（「！」「？」は残してよい）。1枚は話の1息ぶん。区切りと改行は意味のまとまりで入れ、「玉ねぎ／を」のように言葉の途中や助詞の前で切らない。');
+  L.push('- 字幕と字幕の間は空けない（次の字幕が出るまで前の字幕を出しておく。ただし1秒以上話していない所は空けてよい）。');
+  L.push('- 大事な言葉（数字・結論・名詞）は {　} で囲むと強調の色になります（例: "まずは{玉ねぎ}を"）。1枚に1か所まで。');
   L.push('- 強調・ツッコミ・効果音（例: カーン！ ドーン キラーン）には、演出系のスタイルやエフェクトを使うと効果的です。使いすぎず、ここぞという所に。');
   if (vertical) {
     L.push('- ショート動画のコツ: 最初の1〜2秒に、続きを見たくなる一言（"hook" / "hook-red" スタイル）を置く。話し言葉の字幕は "short" か "karaoke"（読む所に色が付く）、大事な一語は "word-pop"。');
@@ -46,7 +49,7 @@ function buildAiPrompt(p, request, opts = {}) {
   }
   L.push('');
   L.push('## telops の項目');
-  L.push('- "start", "end": 表示する時間（秒） ／ "text": 文字（必須）');
+  L.push('- "start", "end": 表示する時間（秒） ／ "text": 文字（必須。{言葉} で強調の色）');
   L.push('- "style": スタイル名（下の一覧から。省くと "default"）');
   L.push(`- "position": 置く場所。${listKeys(POSITIONS)}（省くとスタイルの既定）`);
   L.push('- "x", "y": 自由な位置（画面に対する割合 0〜1、テロップの中心）。position より優先');
@@ -63,7 +66,7 @@ function buildAiPrompt(p, request, opts = {}) {
   L.push('');
   L.push('## スタイルの項目（新しいスタイルを "styles" に作るときや、テロップごとの上書きに使う）');
   L.push('- "base": 元にするスタイル名（例 "yellow"。書いた項目だけ変わる）');
-  L.push('- 文字: "font"（"gothic" ではなくCSSのフォント指定）, "size"（短い辺1080pxのときのpx。字幕40〜50、強調70〜90、見出し110〜140）, "weight"（100〜900）, "italic", "color", "gradient"（["#上の色","#下の色"]）');
+  L.push('- 文字: "font"（"gothic" ではなくCSSのフォント指定）, "size"（短い辺1080pxのときのpx。縦ショートの字幕90〜100、強調100〜170、見出し140〜170。横動画の字幕は50〜60）, "bold"（文字を太く見せる 0〜12）, "hiColor"（{言葉} の色）, "weight"（100〜900）, "italic", "color", "gradient"（["#上の色","#下の色"]）');
   L.push('- フチ・光: "stroke", "strokeWidth", "outerStroke", "outerStrokeWidth", "glow", "glowSize", "shadow", "shadowX", "shadowY", "shadowBlur", "depth"（立体の色）, "depthSize", "glitch"（true/false）, "rotate"（度）');
   L.push('- 縦書き: "vertical": true（縦の吹き出しのセリフなどに。右の列から書く）。"keepColor": true は「灰色に沈める」演出のときも色を残す（固定タイトルなど）');
   L.push(`- 形: "shape" = ${listKeys(SHAPES)}`);
@@ -101,6 +104,10 @@ function buildAiPrompt(p, request, opts = {}) {
     L.push(`- BGMの拍（表拍）の時刻: ${cut(bt.beats)}${bt.beats.length > 160 ? ' …' : ''}`);
     L.push(`- 裏拍の時刻: ${cut(bt.offbeats)}${bt.offbeats.length > 160 ? ' …' : ''}`);
     L.push('- テロップの出だしや演出を拍・裏拍に合わせると、テンポよく見えます。');
+  }
+  if (opts.speech && opts.speech.length) {
+    const sp = opts.speech.filter(r => r[0] < dur);
+    L.push(`- 話している区間（声がある所の秒。字幕の start・end はこれに合わせる。長い区間は意味で分ける）: ${sp.slice(0, 300).map(([a, b]) => a.toFixed(2) + '〜' + b.toFixed(2)).join(', ')}${sp.length > 300 ? ' …' : ''}`);
   }
   if (opts.includeCurrent && (p.telops.length || p.effects.length)) {
     L.push('- 今のテロップとエフェクト:');
