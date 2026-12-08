@@ -41,6 +41,7 @@ function buildAiPrompt(p, request, opts = {}) {
   L.push('- 強調・ツッコミ・効果音（例: カーン！ ドーン キラーン）には、演出系のスタイルやエフェクトを使うと効果的です。使いすぎず、ここぞという所に。');
   if (vertical) {
     L.push('- ショート動画のコツ: 最初の1〜2秒に、続きを見たくなる一言（"hook" / "hook-red" スタイル）を置く。話し言葉の字幕は "short" か "karaoke"（読む所に色が付く）、大事な一語は "word-pop"。');
+    L.push('- 会話は縦書きの吹き出し（"tate-bubble" / "tate-bubble-black"）、オチや拒否は "stamp-red" と effects の "grayout"（同じ start）で前の場面を灰色に沈めると効果的。動画全体に出すタイトルは "header-title"（start 0、end は動画の長さ）。');
     if (safeRect(p)) L.push('- 画面の上下と右側（いいね・コメントなどのボタン）はアプリの表示に隠れます。テロップは KIRIBARI が自動で安全な範囲に収めるので、"x" と "y" はなるべく使わず "position" で指定してください（"right" や "bottom-right" は避ける）。');
   }
   L.push('');
@@ -60,6 +61,7 @@ function buildAiPrompt(p, request, opts = {}) {
   L.push('- "base": 元にするスタイル名（例 "yellow"。書いた項目だけ変わる）');
   L.push('- 文字: "font"（"gothic" ではなくCSSのフォント指定）, "size"（短い辺1080pxのときのpx。字幕40〜50、強調70〜90、見出し110〜140）, "weight"（100〜900）, "italic", "color", "gradient"（["#上の色","#下の色"]）');
   L.push('- フチ・光: "stroke", "strokeWidth", "outerStroke", "outerStrokeWidth", "glow", "glowSize", "shadow", "shadowX", "shadowY", "shadowBlur", "depth"（立体の色）, "depthSize", "glitch"（true/false）, "rotate"（度）');
+  L.push('- 縦書き: "vertical": true（縦の吹き出しのセリフなどに。右の列から書く）。"keepColor": true は「灰色に沈める」演出のときも色を残す（固定タイトルなど）');
   L.push(`- 形: "shape" = ${listKeys(SHAPES)}`);
   L.push('  "fill"（形の色）, "border", "borderWidth", "dashed", "radius", "padding", "accent"（帯・タグの差し色）');
   L.push(`  "tail"（吹き出しのしっぽ）= ${listKeys(TAILS)}`);

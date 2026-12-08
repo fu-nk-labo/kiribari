@@ -91,6 +91,8 @@ KIRIBARI の編集内容はすべて1つの JSON で表せます。「保存」�
 | `tail` | `none` `bottom-left` `bottom` `bottom-right` `top-left` `top` `top-right` `left` `right` | 吹き出しのしっぽ |
 | `deco`, `decoColor` | `none` `sparkle` `fire` `hearts` `notes` `burst` `speed` `confetti` `rays` | 飾り |
 | `animIn`, `animOut`, `loop`, `position` | | このスタイルの既定の動きと位置 |
+| `vertical` | false | 縦書き（右の列から書く） |
+| `keepColor` | false | エフェクト `grayout`（灰色に沈める）のときも色を残す |
 
 ## effects（画面全体の演出）
 

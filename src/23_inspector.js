@@ -79,7 +79,8 @@ function timingRows(it) {
       h('button', { class: 'small', title: '再生位置を開始にする', onclick: () => editSel(x => { x.start = r3(clamp(S.t, 0, x.end - MIN_LEN)); }) }, '◀ 再生位置')),
     row('終了', timeBox(it.end, v => editSel(x => { x.end = r3(Math.max(x.start + MIN_LEN, v)); })),
       h('button', { class: 'small', title: '再生位置を終了にする', onclick: () => editSel(x => { x.end = r3(Math.max(x.start + MIN_LEN, S.t)); }) }, '再生位置 ▶')),
-    row('長さ', h('span', { class: 'muted' }, `${(it.end - it.start).toFixed(2)} 秒`)),
+    row('長さ', h('span', { class: 'muted' }, `${(it.end - it.start).toFixed(2)} 秒`),
+      h('button', { class: 'small', title: '最初から最後まで出す（固定のタイトルなど）', onclick: () => editSel((x, p) => { const d = projectDuration(p); if (d > MIN_LEN) { x.start = 0; x.end = r3(d); } }) }, '動画全体に')),
   ];
 }
 
@@ -110,6 +111,8 @@ function renderTelopPanel(box, t) {
 
   box.append(h('h3', {}, '位置と動き'));
   const posSel = selectBox([{ value: '', label: `スタイルのまま（${(POSITIONS[getStyle(S.p, t.style).position] || POSITIONS.bottom).label}）` }, ...opts(POSITIONS)], t.position || '', v => editSel(x => { if (v) x.position = v; else delete x.position; delete x.x; delete x.y; }));
+  box.append(row('書き方', selectBox([{ value: 'h', label: '横書き' }, { value: 'v', label: '縦書き（右の列から）' }], st.vertical ? 'v' : 'h',
+    v => editSel(x => { if ((v === 'v') === !!getStyle(S.p, x.style).vertical) delete x.vertical; else x.vertical = v === 'v'; }))));
   box.append(row('位置', posSel));
   if (isNum(t.x)) box.append(row('', h('span', { class: 'muted' }, `自由な位置（${t.x.toFixed(2)}, ${t.y.toFixed(2)}）`), h('button', { class: 'small', onclick: () => editSel(x => { delete x.x; delete x.y; }) }, '戻す')));
   else box.append(row('', h('span', { class: 'muted' }, 'プレビューのテロップをドラッグして動かせます')));
@@ -130,6 +133,7 @@ function renderTelopPanel(box, t) {
     st.shape !== 'none' ? ov('形の色', 'fill', color('fill')) : null,
     ['bubble', 'oval', 'thought', 'chat'].includes(st.shape) ? ov('しっぽ', 'tail', selectBox(opts(TAILS), st.tail, v => editSel(x => { x.tail = v; }))) : null,
     ov('飾り', 'deco', selectBox(opts(DECOS), st.deco, v => editSel(x => { x.deco = v; }))),
+    ov('灰色に沈めない', 'keepColor', h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.keepColor || null, onchange: e => editSel(x => { x.keepColor = e.target.checked; }) }), '「灰色に沈める」演出でも色を残す')),
     ov('傾き', 'rotate', rangeBox(st.rotate, -45, 45, 1, live('rot', (x, v) => { x.rotate = v; }), v => Math.round(v) + '°')),
   );
   box.append(more);

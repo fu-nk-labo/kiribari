@@ -60,7 +60,10 @@ function drawFrame(ctx, p, t, getVisual, scale, tmpCanvas, opts = {}) {
   applyCamera(ctx, p, cam);
   for (const tl of p.telops) {
     if (t >= tl.start && t < tl.end) {
+      const tf = telopFilterAt(p, t, tl);
+      if (tf) { ctx.save(); ctx.filter = tf; }
       const b = drawTelop(ctx, p, tl, t, undefined, cam);
+      if (tf) ctx.restore();
       if (b && opts.collectBoxes) boxes.push(Object.assign({ id: tl.id }, b));
     }
   }

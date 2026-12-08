@@ -11,7 +11,7 @@ const src = files.map(f => fs.readFileSync(path.join(root, 'src', f), 'utf8')).j
 const names = ['parseTime', 'fmtTime', 'newProject', 'normalizeProject', 'projectDuration', 'clipAtTime', 'layoutClips', 'STYLE_PRESETS', 'getStyle',
   'normalizeTelop', 'resolveTelop', 'EFFECTS', 'normalizeEffect', 'beatTimes', 'detectBeats', 'quantizeTelops', 'parseSubtitles', 'toSrt',
   'buildAiPrompt', 'extractAiJson', 'applyAiReply', 'Mp4Muxer', 'cameraAt', 'nextId', 'ANIMATIONS', 'LOOPS', 'SHAPES', 'DECOS',
-  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds', 'SAFE_AREAS', 'ZONE_KINDS', 'zonesHit'];
+  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds', 'SAFE_AREAS', 'ZONE_KINDS', 'zonesHit', 'wrapVertical', 'telopFilterAt', 'contentFilterAt', 'drawTelop'];
 const K = new Function(src + '\nreturn {' + names.join(',') + '};')();
 
 let n = 0;
@@ -191,8 +191,14 @@ test('テロップは動き・手ブレ込みでセーフゾーンに収まる',
       { start: 2, end: 4, text: '自由な位置', style: 'yellow', x: 0.97, y: 0.97, animIn: 'slide-left' },
       { start: 2, end: 4, text: 'ドン！', style: 'word-pop', loop: 'tremble', rotate: 20 },
       { start: 2, end: 4, text: '吹き出し', style: 'comment-reply', position: 'top-right' },
+      { start: 4, end: 6, text: 'チケット譲って。', style: 'tate-bubble' },
+      { start: 4, end: 6, text: 'ダメです。とても長い縦書きの文はちゃんと次の列に折り返されるかどうか', style: 'tate-bubble-black' },
+      { start: 6, end: 8, text: 'ブロック', style: 'stamp-red' },
+      { start: 0, end: 8, text: '『譲れ』と言ってくる古参', style: 'header-title' },
+      { start: 6, end: 8, text: 'ドーン！！大きな叫び', style: 'oval', shape: 'shout', size: 120 },
+      { start: 6, end: 8, text: 'もくもく考え中の長いテキスト', style: 'oval', shape: 'cloud', size: 100, tail: 'right' },
     ],
-    effects: [{ type: 'shake', start: 2, end: 4, strength: 3 }, { type: 'impact', start: 2.5, end: 3, strength: 3 }, { type: 'zoom-in', start: 0, end: 2, strength: 3 }],
+    effects: [{ type: 'shake', start: 2, end: 4, strength: 3 }, { type: 'impact', start: 2.5, end: 3, strength: 3 }, { type: 'zoom-in', start: 0, end: 2, strength: 3 }, { type: 'punch', start: 6, end: 6.5, strength: 3 }],
   });
   for (const area of ['tiktok', 'youtube', 'both']) {
     p.canvas.safeArea = area;
@@ -217,6 +223,24 @@ test('テロップは動き・手ブレ込みでセーフゾーンに収まる',
   p.canvas.safeArea = 'none';
   assert.deepStrictEqual(K.safeZoneIssues(p, fakeCtx()), []);
   assert.strictEqual(K.lengthNote(p), '');
+});
+
+test('縦書きと、灰色に沈める演出', () => {
+  assert.deepStrictEqual(K.wrapVertical('チケット譲って。', 4), ['チケット', '譲って。']);
+  assert.deepStrictEqual(K.wrapVertical('あいう。\nえ', 3), ['あいう。', 'え'], '句読点は列の頭に来ない');
+  const { project: p } = K.normalizeProject({
+    canvas: { width: 1080, height: 1920 },
+    telops: [{ id: 'a', start: 0, end: 3, text: 'チケット譲って。', style: 'tate-bubble' }, { id: 'b', start: 1, end: 3, text: 'ブロック', style: 'stamp-red' }],
+    effects: [{ type: 'grayout', start: 1, end: 3 }],
+  });
+  const b = K.drawTelop(fakeCtx(), p, p.telops[0], 0.5);
+  assert.ok(b.y1 - b.y0 > b.x1 - b.x0, '縦書きは縦長: ' + JSON.stringify(b));
+  assert.ok(/grayscale/.test(K.telopFilterAt(p, 2, p.telops[0])), '前から出ているテロップは灰色');
+  assert.strictEqual(K.telopFilterAt(p, 2, p.telops[1]), '', '演出と同時に出すスタンプはそのまま');
+  assert.ok(/brightness/.test(K.contentFilterAt(p, 2)));
+  assert.strictEqual(K.telopFilterAt(p, 0.5, p.telops[0]), '');
+  p.telops[0].style = 'header-title';
+  assert.strictEqual(K.telopFilterAt(p, 2, p.telops[0]), '', '固定タイトルは沈めない');
 });
 
 test('MP4 の組み立て（箱の構造）', () => {

@@ -21,6 +21,41 @@ function wrapText(ctx, text, maxW) {
   return out;
 }
 
+/* ---------- 縦書き ---------- */
+const V_ROTATE = 'ー－―—〜～…‥（）()「」『』【】〔〕［］[]〈〉《》<>＝=→←-~';   // 横に寝かせて書く文字
+const V_SMALL = 'ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ';                    // 右上に寄せる小さい字
+const V_PUNCT = '、。，．,.';                                                   // 右上に置く句読点
+
+/** 縦書きの行（列）に分ける。1列は maxChars 文字まで。行頭に来ない文字は前の列にぶら下げる */
+function wrapVertical(text, maxChars) {
+  const out = [];
+  for (const raw of String(text).split(/\r?\n/)) {
+    const a = Array.from(raw);
+    if (!a.length) { out.push(''); continue; }
+    let col = [];
+    for (const ch of a) {
+      if (col.length >= maxChars && !NO_LINE_START.includes(ch)) { out.push(col.join('')); col = []; }
+      col.push(ch);
+    }
+    out.push(col.join(''));
+  }
+  return out;
+}
+
+/** 縦書きで1列を書く。x = 列の中心、y0 = 列の上端、op = 'fillText' か 'strokeText' */
+function drawVerticalRun(ctx, op, line, x, y0, charH, size) {
+  Array.from(line).forEach((ch, i) => {
+    const cy = y0 + charH * (i + 0.5);
+    if (V_ROTATE.includes(ch)) { ctx.save(); ctx.translate(x, cy); ctx.rotate(Math.PI / 2); ctx[op](ch, 0, 0); ctx.restore(); }
+    else if (V_PUNCT.includes(ch)) ctx[op](ch, x + size * 0.55, cy - size * 0.55);
+    else if (V_SMALL.includes(ch)) ctx[op](ch, x + size * 0.1, cy - size * 0.1);
+    else ctx[op](ch, x, cy);
+  });
+}
+
+/** 形が文字のかたまりよりどれだけ大きく描かれるか（[横の倍率, 縦の倍率]）。セーフゾーンの計算に使う */
+const SHAPE_SPREAD = { oval: [1.24, 1.36], cloud: [1.36, 1.58], thought: [1.36, 1.58], shout: [1.86, 2.25] };
+
 /** テロップの時刻 t での動きの状態 */
 function telopMotion(telop, st, t) {
   const s = { alpha: 1, scale: 1, sx: 1, sy: 1, dx: 0, dy: 0, dxPx: 0, dyPx: 0, rot: 0, reveal: 1, wipe: 1, blur: 0, shake: 0, hue: null, flow: null, karaoke: null };
@@ -66,34 +101,48 @@ function drawTelop(ctx, p, telop, t, kOverride, cam) {
   const size = st.size * k;
   ctx.save();
   ctx.font = `${st.italic ? 'italic ' : ''}${st.weight} ${size}px ${st.font}`;
-  if ('letterSpacing' in ctx) ctx.letterSpacing = (st.letterSpacing * k) + 'px';
+  const flowing = s.flow != null;
+  const vert = !!st.vertical && !flowing;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = vert ? '0px' : (st.letterSpacing * k) + 'px';
   ctx.textBaseline = 'middle';
   const pad = st.shape === 'none' ? 0 : st.padding * k;
-  const flowing = s.flow != null;
   // セーフゾーン（縦動画で、アプリの表示に重ならない範囲）。あればその中に収める
   const sr = safeRect(p);
   const A = sr ? { x0: sr[0] * W, y0: sr[1] * H, x1: sr[2] * W, y1: sr[3] * H } : { x0: 0, y0: 0, x1: W, y1: H };
   if (sr && cam && (cam.dx || cam.dy || cam.rot || cam.scale !== 1)) {
     // 手ブレ・ズームなどで画面ごと動くときも、動いた後にセーフゾーンへ収まるよう範囲を内側へ
     const sk = Math.max(1e-3, cam.scale), r = Math.abs(Math.sin((cam.rot || 0) * Math.PI / 180));
-    const mx = r * Math.max(Math.abs(A.y0 - H / 2), Math.abs(A.y1 - H / 2)), my = r * Math.max(Math.abs(A.x0 - W / 2), Math.abs(A.x1 - W / 2));
+    // 回転で横（縦）にずれる分。画面ごとのずれ（dx・dy）の分も足し、少し余裕を持たせる
+    const mx = r * (Math.max(Math.abs(A.y0 - H / 2), Math.abs(A.y1 - H / 2)) + Math.abs(cam.dy)) * 1.05 + 1;
+    const my = r * (Math.max(Math.abs(A.x0 - W / 2), Math.abs(A.x1 - W / 2)) + Math.abs(cam.dx)) * 1.05 + 1;
     A.x0 = W / 2 + (A.x0 - W / 2 - cam.dx + mx) / sk; A.x1 = W / 2 + (A.x1 - W / 2 - cam.dx - mx) / sk;
     A.y0 = H / 2 + (A.y0 - H / 2 - cam.dy + my) / sk; A.y1 = H / 2 + (A.y1 - H / 2 - cam.dy - my) / sk;
     if (A.x1 - A.x0 < 40) A.x0 = A.x1 = (A.x0 + A.x1) / 2;
     if (A.y1 - A.y0 < 40) A.y0 = A.y1 = (A.y0 + A.y1) / 2;
   }
   const edge = (Math.max(st.strokeWidth / 2, 0) + st.outerStrokeWidth + (st.borderWidth || 0) + (st.glow ? st.glowSize * 0.3 : 0)) * k;
-  const maxW = flowing ? 1e9 : (sr ? (A.x1 - A.x0) : W * 0.9) - pad * 2 - edge * 2;
+  const spread = SHAPE_SPREAD[st.shape] || [1, 1];
+  const tailH = st.tail !== 'none' && st.shape !== 'none' ? size * 0.9 : 0;
+  const tailSide = (st.tail === 'left' || st.tail === 'right') && st.shape !== 'none' ? 34 * k : 0;
   const total = Array.from(telop.text.replace(/\r?\n/g, '')).length;
-  let lines = wrapText(ctx, telop.text, maxW);
+  const lh = size * st.lineHeight;          // 横書き: 行の高さ ／ 縦書き: 列の幅
+  const charH = size * 1.04 + st.letterSpacing * k;   // 縦書きの1文字の高さ
+  let full;
+  if (vert) {
+    const maxH = ((sr ? (A.y1 - A.y0) : H * 0.9) - tailH) / spread[1] - pad * 2 - edge * 2;
+    full = wrapVertical(telop.text, Math.max(1, Math.floor(maxH / charH)));
+  } else {
+    const maxW = flowing ? 1e9 : ((sr ? (A.x1 - A.x0) : W * 0.9) - tailSide * 2) / spread[0] - pad * 2 - edge * 2;
+    full = wrapText(ctx, telop.text, maxW);
+  }
+  let lines = full;
   if (s.reveal < 1) {
     let left = Math.floor(total * s.reveal + 1e-6);
     lines = lines.map(l => { const a = Array.from(l); const take = a.slice(0, Math.max(0, left)); left -= a.length; return take.join(''); });
   }
-  const full = wrapText(ctx, telop.text, maxW);
-  const lh = size * st.lineHeight;
-  const widths = full.map(l => ctx.measureText(l).width);
-  const bw = Math.max(1, ...widths), bh = lh * full.length;
+  const widths = vert ? full.map(() => lh) : full.map(l => ctx.measureText(l).width);
+  const bw = vert ? lh * full.length : Math.max(1, ...widths);
+  const bh = vert ? charH * Math.max(1, ...full.map(l => Array.from(l).length)) : lh * full.length;
 
   const pos = POSITIONS[st.position] || POSITIONS.bottom;
   const align = st.align || pos.align || 'center';
@@ -104,8 +153,9 @@ function drawTelop(ctx, p, telop, t, kOverride, cam) {
   // かたまりの中心
   let cx = align === 'left' ? ax + bw / 2 + pad : align === 'right' ? ax - bw / 2 - pad : ax;
   let cy = ay;
-  const tailH = st.tail !== 'none' && st.shape !== 'none' ? size * 0.9 : 0;
-  const halfW = bw / 2 + pad + edge, halfH = bh / 2 + pad + edge;
+  // 見える範囲の半分（形の広がり・フチ・横向きのしっぽ込み）
+  const halfW = (bw / 2 + pad) * spread[0] + edge + tailSide + (st.shape === 'tag' ? 20 * k : st.shape === 'ribbon' ? (bh + pad * 2) * 0.72 : st.shape === 'frame' ? 9 * k : 0);
+  const halfH = (bh / 2 + pad) * spread[1] + edge + (st.shape === 'frame' ? 9 * k : 0);
   if (!sr && !custom) cy = clamp(cy, H * 0.03 + halfH + tailH / 2, H * 0.97 - halfH - tailH / 2);
   if (flowing) cx = lerp(A.x1 + halfW + 20 * k, A.x0 - halfW - 20 * k, s.flow);
   cx += s.dx * W + s.dxPx * k; cy += s.dy * H + s.dyPx * k;
@@ -130,19 +180,24 @@ function drawTelop(ctx, p, telop, t, kOverride, cam) {
   ctx.translate(cx, cy);
   ctx.rotate(((st.rotate || 0) + s.rot) * Math.PI / 180);
   ctx.scale(s.scale * s.sx, s.scale * s.sy);
-  if (s.blur > 0.5) ctx.filter = `blur(${s.blur * k}px)`;
+  if (s.blur > 0.5) ctx.filter = `${ctx.filter && ctx.filter !== 'none' ? ctx.filter + ' ' : ''}blur(${s.blur * k}px)`;
 
   const box = { x: -bw / 2 - pad, y: -bh / 2 - pad, w: bw + pad * 2, h: bh + pad * 2 };
   const seed = strSeed(telop.id || telop.text);
   const lt = t - telop.start;
 
   if (st.deco !== 'none') drawDeco(ctx, st, box, lt, k, seed, 'back');
-  if (st.shape !== 'none') drawShape(ctx, st, box, k, W, cx);
+  // 横帯は画面の端から端まで（セーフゾーンがあればその幅まで）。ローカル座標に直して渡す
+  const bsx = s.scale * s.sx || 1;
+  const band = sr ? [(A.x0 - cx) / bsx, (A.x1 - cx) / bsx] : [(-10 - cx) / bsx, (W + 10 - cx) / bsx];
+  if (st.shape !== 'none') drawShape(ctx, st, box, k, band);
 
   if (s.wipe < 1) { ctx.beginPath(); ctx.rect(box.x - 200 * k, box.y - 400 * k, (box.w + 200 * k) * s.wipe + 200 * k, box.h + 800 * k); ctx.clip(); }
 
-  const lineX = (i) => align === 'left' ? -bw / 2 : align === 'right' ? bw / 2 - widths[i] : -widths[i] / 2;
-  ctx.textAlign = 'left';
+  // 横書き: 行の左端 ／ 縦書き: 列の中心（右の列から書く）
+  const lineX = (i) => vert ? bw / 2 - lh * (i + 0.5) : align === 'left' ? -bw / 2 : align === 'right' ? bw / 2 - widths[i] : -widths[i] / 2;
+  const T = (op, str, x, y) => vert ? drawVerticalRun(ctx, op, str, x, y, charH, size) : ctx[op](str, x, y);
+  ctx.textAlign = vert ? 'center' : 'left';
   ctx.lineJoin = 'round'; ctx.miterLimit = 2;
   const fill = textFill(ctx, st, s, -bw / 2, -bh / 2, bw, bh);
   const passes = [];
@@ -155,47 +210,51 @@ function drawTelop(ctx, p, telop, t, kOverride, cam) {
     const karaHere = Math.min(Array.from(line).length, Math.max(0, karaLeft));
     karaLeft -= Array.from(line).length;
     if (!line) return;
-    const x = lineX(i), y = -bh / 2 + lh * (i + 0.5);
+    const x = lineX(i), y = vert ? -bh / 2 : -bh / 2 + lh * (i + 0.5);
     if (st.depth) {
       ctx.fillStyle = st.depth;
       const n = Math.max(1, Math.round(st.depthSize * k));
-      for (let d = n; d >= 1; d--) { ctx.fillText(line, x + d * 0.7, y + d); if (st.stroke && st.strokeWidth) { ctx.lineWidth = st.strokeWidth * k; ctx.strokeStyle = st.depth; ctx.strokeText(line, x + d * 0.7, y + d); } }
+      for (let d = n; d >= 1; d--) { T('fillText', line, x + d * 0.7, y + d); if (st.stroke && st.strokeWidth) { ctx.lineWidth = st.strokeWidth * k; ctx.strokeStyle = st.depth; T('strokeText', line, x + d * 0.7, y + d); } }
     }
     if (st.shadow && st.shadowBlur === 0 && (st.shadowX || st.shadowY)) {
       ctx.fillStyle = st.shadow; ctx.strokeStyle = st.shadow; ctx.lineWidth = (st.strokeWidth + st.outerStrokeWidth * 2) * k;
       const sx = st.shadowX * k, sy = st.shadowY * k;
-      if (ctx.lineWidth > 0) ctx.strokeText(line, x + sx, y + sy);
-      ctx.fillText(line, x + sx, y + sy);
+      if (ctx.lineWidth > 0) T('strokeText', line, x + sx, y + sy);
+      T('fillText', line, x + sx, y + sy);
     }
     if (st.outerStroke && st.outerStrokeWidth) {
-      ctx.lineWidth = (st.strokeWidth + st.outerStrokeWidth * 2) * k; ctx.strokeStyle = st.outerStroke; ctx.strokeText(line, x, y);
+      ctx.lineWidth = (st.strokeWidth + st.outerStrokeWidth * 2) * k; ctx.strokeStyle = st.outerStroke; T('strokeText', line, x, y);
     }
     if (st.glow) {
       ctx.save(); ctx.shadowColor = st.glow; ctx.shadowBlur = st.glowSize * k;
-      ctx.fillStyle = st.glow; ctx.fillText(line, x, y); ctx.fillText(line, x, y); ctx.restore();
+      ctx.fillStyle = st.glow; T('fillText', line, x, y); T('fillText', line, x, y); ctx.restore();
     }
-    if (st.stroke && st.strokeWidth) { ctx.lineWidth = st.strokeWidth * k; ctx.strokeStyle = st.stroke; ctx.strokeText(line, x, y); }
-    for (const ps of passes) { ctx.fillStyle = ps.color; ctx.fillText(line, x + ps.dx, y); }
+    if (st.stroke && st.strokeWidth) { ctx.lineWidth = st.strokeWidth * k; ctx.strokeStyle = st.stroke; T('strokeText', line, x, y); }
+    for (const ps of passes) { ctx.fillStyle = ps.color; T('fillText', line, x + ps.dx, y); }
     ctx.save();
     if (st.shadow && st.shadowBlur > 0) { ctx.shadowColor = st.shadow; ctx.shadowBlur = st.shadowBlur * k; ctx.shadowOffsetX = st.shadowX * k; ctx.shadowOffsetY = st.shadowY * k; }
-    ctx.fillStyle = fill; ctx.fillText(line, x, y);
+    ctx.fillStyle = fill; T('fillText', line, x, y);
     ctx.restore();
     if (s.karaoke != null && karaHere > 0) {
       // カラオケ: 読み上げ済みの部分を差し色で塗る
-      const wpart = ctx.measureText(Array.from(line).slice(0, karaHere).join('')).width;
-      ctx.save(); ctx.beginPath(); ctx.rect(x - 20 * k, y - lh, wpart + 20 * k, lh * 2); ctx.clip();
-      if (st.stroke && st.strokeWidth) { ctx.lineWidth = st.strokeWidth * k; ctx.strokeStyle = st.stroke; ctx.strokeText(line, x, y); }
-      ctx.fillStyle = st.accent || '#ffe500'; ctx.fillText(line, x, y); ctx.restore();
+      ctx.save(); ctx.beginPath();
+      if (vert) ctx.rect(x - lh, y - 20 * k, lh * 2, charH * karaHere + 20 * k);
+      else ctx.rect(x - 20 * k, y - lh, ctx.measureText(Array.from(line).slice(0, karaHere).join('')).width + 20 * k, lh * 2);
+      ctx.clip();
+      if (st.stroke && st.strokeWidth) { ctx.lineWidth = st.strokeWidth * k; ctx.strokeStyle = st.stroke; T('strokeText', line, x, y); }
+      ctx.fillStyle = st.accent || '#ffe500'; T('fillText', line, x, y); ctx.restore();
     }
-    if (st.glitch && hash01(Math.floor(lt * 10), seed) < 0.3) {
+    if (st.glitch && !vert && hash01(Math.floor(lt * 10), seed) < 0.3) {
       const sliceY = y + (hash01(Math.floor(lt * 10), seed + 1) - 0.5) * lh * 0.6, sh = lh * 0.15;
       ctx.save(); ctx.beginPath(); ctx.rect(x - 50 * k, sliceY, widths[i] + 100 * k, sh); ctx.clip();
-      ctx.fillStyle = fill; ctx.fillText(line, x + 14 * k, y); ctx.restore();
+      ctx.fillStyle = fill; T('fillText', line, x + 14 * k, y); ctx.restore();
     }
   });
   if (st.deco !== 'none') drawDeco(ctx, st, box, lt, k, seed, 'front');
   ctx.restore();
-  return { cx, cy, w: box.w, h: box.h, x0: cx - E.ex, y0: cy - E.ey - E.tt, x1: cx + E.ex, y1: cy + E.ey + E.tb, flowing };
+  const isBand = st.shape === 'band' && !flowing;
+  return { cx, cy, w: box.w, h: box.h, x0: isBand ? Math.min(cx - E.ex, cx + band[0] * bsx) : cx - E.ex, y0: cy - E.ey - E.tt,
+    x1: isBand ? Math.max(cx + E.ex, cx + band[1] * bsx) : cx + E.ex, y1: cy + E.ey + E.tb, flowing };
 }
 
 /* ---------- 形（箱・帯・吹き出しなど） ---------- */
@@ -236,15 +295,15 @@ function finishShape(ctx, st, k) {
   }
 }
 
-function drawShape(ctx, st, b, k, W, cx) {
+function drawShape(ctx, st, b, k, band) {
   ctx.save();
   const r = st.radius * k;
   switch (st.shape) {
     case 'box': ctx.beginPath(); roundRectPath(ctx, b.x, b.y, b.w, b.h, r); finishShape(ctx, st, k); break;
     case 'pill': ctx.beginPath(); roundRectPath(ctx, b.x, b.y, b.w, b.h, b.h / 2); finishShape(ctx, st, k); break;
     case 'band': {
-      ctx.beginPath(); ctx.rect(-cx - 10, b.y, W + 20, b.h); finishShape(ctx, st, k);
-      if (st.accent) { ctx.fillStyle = st.accent; ctx.fillRect(-cx - 10, b.y, W + 20, 5 * k); }
+      ctx.beginPath(); ctx.rect(band[0], b.y, band[1] - band[0], b.h); finishShape(ctx, st, k);
+      if (st.accent) { ctx.fillStyle = st.accent; ctx.fillRect(band[0], b.y, band[1] - band[0], 5 * k); }
       break;
     }
     case 'tag': {

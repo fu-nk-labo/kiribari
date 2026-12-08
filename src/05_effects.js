@@ -21,6 +21,7 @@ const EFFECTS = {
   flash: { label: 'フラッシュ', cat: '画面', desc: '白く光って消える' },
   'fade-black': { label: '暗転', cat: '画面', desc: '黒くなって戻る' },
   mono: { label: 'モノクロ', cat: '画面' },
+  grayout: { label: '灰色に沈める（ブロック・ツッコミ）', cat: '画面', desc: '映像と、この演出より前に出ていたテロップを暗い灰色にする。後から出すテロップ（スタンプ）だけが目立つ' },
   sepia: { label: 'セピア', cat: '画面' },
   vignette: { label: '周辺を暗く', cat: '画面' },
   'rgb-shift': { label: '色ズレ（グリッチ）', cat: '画面' },
@@ -128,6 +129,18 @@ function cameraAt(p, t) {
 }
 
 /** 映像にかける CSS フィルター（全体ブラー・モノクロ・セピア） */
+function grayoutFilter(e, env) {
+  return `grayscale(${(env).toFixed(3)}) brightness(${(1 - 0.5 * Math.min(1.6, e.strength) * env).toFixed(3)})`;
+}
+/** 灰色に沈める演出で、テロップにかけるフィルター（演出より前から出ているテロップだけ） */
+function telopFilterAt(p, t, tl) {
+  const f = [];
+  const es = activeEffects(p, t).filter(e => e.type === 'grayout' && tl.start < e.start - 1e-3);
+  if (!es.length || resolveTelop(p, tl).keepColor) return '';   // 固定タイトルなど keepColor のものは沈めない
+  for (const e of es) f.push(grayoutFilter(e, effEnv(e, t)));
+  return f.join(' ');
+}
+
 function contentFilterAt(p, t) {
   const k = Math.min(p.canvas.width, p.canvas.height) / 1080;
   const f = [];
@@ -135,6 +148,7 @@ function contentFilterAt(p, t) {
     const env = effEnv(e, t);
     if (e.type === 'blur' && !hasRegion(e)) f.push(`blur(${(12 * e.strength * env * k).toFixed(2)}px)`);
     if (e.type === 'mono') f.push(`grayscale(${Math.min(1, e.strength) * env})`);
+    if (e.type === 'grayout') f.push(grayoutFilter(e, env));
     if (e.type === 'sepia') f.push(`sepia(${Math.min(1, e.strength) * env})`);
   }
   return f.join(' ');
