@@ -133,13 +133,13 @@ test('カメラの動き（手ブレ・衝撃）は決まった値', () => {
 
 test('縦 9:16 が既定で、セーフゾーンは縦のときだけ', () => {
   const p = K.newProject();
-  assert.deepStrictEqual([p.canvas.width, p.canvas.height, p.canvas.safeArea], [1080, 1920, 'both'], '既定はどちらのアプリでも隠れない範囲');
+  assert.deepStrictEqual([p.canvas.width, p.canvas.height, p.canvas.safeArea], [1080, 1920, 'natural'], '既定は真ん中そろえ');
   assert.ok(K.safeRect(p));
   const { project: q } = K.normalizeProject(sampleProject());
   assert.strictEqual(q.canvas.safeArea, 'none', '横の古いプロジェクトはセーフゾーンなし');
   assert.strictEqual(K.safeRect(q), null);
   const { project: r } = K.normalizeProject({ canvas: { width: 1080, height: 1920 }, clips: [] });
-  assert.strictEqual(r.canvas.safeArea, 'both');
+  assert.strictEqual(r.canvas.safeArea, 'natural');
   assert.strictEqual(K.normalizeProject({ canvas: { width: 1080, height: 1920, safeArea: 'tiktok' } }).project.canvas.safeArea, 'tiktok', '選んだものは残す');
   r.canvas.width = 1080; r.canvas.height = 1080;
   assert.strictEqual(K.safeRect(r), null, '正方形には使わない');
@@ -201,9 +201,18 @@ test('テロップは動き・手ブレ込みでセーフゾーンに収まる',
     ],
     effects: [{ type: 'shake', start: 2, end: 4, strength: 3 }, { type: 'impact', start: 2.5, end: 3, strength: 3 }, { type: 'zoom-in', start: 0, end: 2, strength: 3 }, { type: 'punch', start: 6, end: 6.5, strength: 3 }],
   });
-  for (const area of ['tiktok', 'youtube', 'both']) {
+  for (const area of ['natural', 'tiktok', 'youtube', 'both']) {
     p.canvas.safeArea = area;
     assert.deepStrictEqual(K.safeZoneIssues(p, fakeCtx()), [], area);
+  }
+  // セーフゾーンは目安: 自分で動かした位置（x・y）は押し戻さない
+  const own = K.drawTelop(fakeCtx(), p, { id: 'o', start: 0, end: 2, text: '端に置いた', style: 'short', x: 0.9, y: 0.95 }, 1);
+  assert.ok(Math.abs(own.cx - 972) < 1 && Math.abs(own.cy - 1824) < 1 && own.free, JSON.stringify(own));
+  // 既定（ふつう）は左右対称: 真ん中のテロップは画面の真ん中に来る（左に寄らない）
+  p.canvas.safeArea = 'natural';
+  for (const style of ['short', 'hook', 'stamp-red', 'header-title']) {
+    const b = K.drawTelop(fakeCtx(), p, { id: 'c', start: 0, end: 2, text: '真ん中にくる', style, position: 'center' }, 1);
+    assert.ok(Math.abs(b.cx - 540) < 1 && Math.abs(b.cy - 960) < 1, style + ': ' + JSON.stringify(b));
   }
   // 「両方」は TikTok と YouTube ショートのどちらの範囲にも入っている
   const A = K.SAFE_AREAS, inside = (a, b) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3];
@@ -281,7 +290,7 @@ test('人物の挿絵は顔だけ内側（体は見切れてよい）', () => {
       canvas: { width: 1080, height: 1920, fps: 30, safeArea: area },
       media: [{ id: 'm1', name: 'chara.png', size: 1, kind: 'image', width: 600, height: 1200 }],
       telops: [
-        { id: 'a', start: 0, end: 3, media: 'm1', imgW: 0.9, style: 'img', keep: 'face', x: 0.75, y: 0.85, animIn: 'pop', loop: 'shake' },
+        { id: 'a', start: 0, end: 3, media: 'm1', imgW: 0.9, style: 'img', keep: 'face', position: 'bottom-right', animIn: 'pop', loop: 'shake' },
         { id: 'b', start: 0, end: 3, media: 'm1', imgW: 0.7, style: 'img-sticker', keep: [0.1, 0, 0.9, 0.3], position: 'bottom-left' },
         { id: 'c', start: 0, end: 3, media: 'm1', imgW: 0.5, style: 'img', keep: 'nope' },
         { id: 'd', start: 0, end: 3, media: 'm1', imgW: 0.5, style: 'img', keep: 'face', important: false },

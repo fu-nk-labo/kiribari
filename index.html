@@ -324,11 +324,11 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
         <li>動画・画像・BGM を左の「素材」かこの画面にドラッグ＆ドロップ（自動でタイムラインに並びます）。画面は縦 9:16 で、横の動画はぼかし背景付きで置かれます（映像クリップを選ぶと「縦に切り抜く」・拡大・位置を変えられます）。</li>
         <li>しゃべり動画は、映像クリップを選んで「✂ このクリップを詰める」で無音を自動カット（ジェットカット）。</li>
         <li>映像クリップの端をドラッグして長さを調整、真ん中をドラッグして順番を入れ替え。再生位置で <kbd>S</kbd> を押すと分割。</li>
-        <li><kbd>T</kbd> でテロップを追加。右のパネルで文字を入れ、約70種のスタイル（ショート・カラオケ・吹き出し・炎・キラキラ・ネオン…）から選ぶ。画面の端やボタンの下（デッドゾーン）は気にしなくてかまいません。テロップは TikTok・YouTube ショートのボタンに隠れない所へ自動で収まります（見たいときだけ「▣ 安全枠」で表示。書き出しには入りません）。</li>
+        <li><kbd>T</kbd> でテロップを追加。右のパネルで文字を入れ、約70種のスタイル（ショート・カラオケ・吹き出し・炎・キラキラ・ネオン…）から選ぶ。画面の端やボタンの下（デッドゾーン）は目安なので、気にしなくてかまいません。テロップは画面の真ん中を中心に置かれ、ドラッグした位置はそのまま使われます（見たいときだけ「▣ 安全枠」で表示。書き出しには入りません）。</li>
         <li>上の「エフェクト」から手ブレ・衝撃（カーン）・ブラー・モザイク・キラキラ・炎・集中線などを追加。モザイク/ブラーはプレビューをドラッグして範囲を指定。</li>
         <li>BGM を入れると拍（BPM）を自動で検出。吸着を「裏拍」にすると、テロップを裏拍にピタッと置けます。</li>
         <li>「✦ AIでテロップ」で、文字起こしや台本からテロップと演出を AI に作らせて読み込めます。</li>
-        <li>画像は素材の「挿絵」ボタンで重ねられます。挿絵も隠れない所へ自動で収まり、字幕はいつも挿絵の上に出ます。</li>
+        <li>画像は素材の「挿絵」ボタンで重ねられます。字幕はいつも挿絵の上に出ます。</li>
         <li>「MP4 書き出し」で完成（書き出し前に、はみ出し・隠れた注釈・長さを確認します）。プロジェクトは自動でこのブラウザに保存されます（「保存」で .json にも）。</li>
       </ol>
       <h3>キー操作</h3>
@@ -490,7 +490,8 @@ const CANVAS_PRESETS = [
  *  shape … 確認用の枠（テンプレートの境界）
  * tiktok  … 右下はいいね・コメントのボタン列。上の段だけは右へ広い
  * youtube … YouTube ショート。境界は 左48・上373・右880・下1414。その下の帯（〜1553）と右のボタン列（高く評価・コメント…）は避ける
- * both    … 両方に同じ動画を出すときの共通の範囲。既定（使う人がデッドゾーンを気にしなくてよいように）
+ * natural … 既定。画面の真ん中を中心に、左右5%・上下10%だけ空ける（ボタンは避けず、見た目の自然さを優先）
+ * both    … 両方に同じ動画を出すときの共通の範囲（右のボタンを避けるぶん、真ん中が左に寄る）
  * zones   … 避ける理由ごとの範囲 [左, 上, 右, 下]（1080×1920 の px）。確認用の枠をこの色分けで描く */
 const ZONE_KINDS = {
   title: { label: 'タイトルセーフの外：動画の再生時に見切れる（左右5%・上下3%前後）', color: 'rgba(200,0,0,0.45)', swatch: '#9a0000' },
@@ -499,19 +500,24 @@ const ZONE_KINDS = {
   caption: { label: 'キャプション干渉：プレビュー再生時に白い文字が乗る', color: 'rgba(225,225,225,0.45)', swatch: '#ebebeb' },
 };
 const SAFE_AREAS = {
+  natural: {
+    label: 'ふつう（真ん中そろえ。画面の端だけ少し空ける）',
+    rect: [54 / 1080, 192 / 1920, 1026 / 1080, 1728 / 1920],
+    shape: [[54, 192], [1026, 192], [1026, 1728], [54, 1728]].map(([x, y]) => [x / 1080, y / 1920]),
+  },
   both: {
-    label: 'おまかせ（TikTok・YouTube ショートのどちらでも隠れない範囲）',
+    label: 'ボタンも避ける：TikTok・YouTube ショートの両方（真ん中が左に寄る）',
     rect: [84 / 1080, 405 / 1920, 808 / 1080, 1382 / 1920],
     shape: [[51, 373], [880, 373], [880, 802], [843, 802], [843, 1414], [51, 1414]].map(([x, y]) => [x / 1080, y / 1920]),
   },
   tiktok: {
-    label: 'TikTok（目安）',
+    label: 'ボタンも避ける：TikTok（目安）',
     rect: [84 / 1080, 304 / 1920, 808 / 1080, 1536 / 1920],
     shape: [[51, 269], [1029, 269], [1029, 802], [843, 802], [843, 1572], [51, 1572]].map(([x, y]) => [x / 1080, y / 1920]),
     inner: [[84, 304], [992, 304], [992, 768], [808, 768], [808, 1536], [84, 1536]].map(([x, y]) => [x / 1080, y / 1920]),
   },
   youtube: {
-    label: 'YouTube ショート（目安）',
+    label: 'ボタンも避ける：YouTube ショート（目安）',
     rect: [80 / 1080, 405 / 1920, 848 / 1080, 1382 / 1920],
     shape: [[48, 373], [880, 373], [880, 1414], [48, 1414]].map(([x, y]) => [x / 1080, y / 1920]),
     zones: [
@@ -540,7 +546,7 @@ function newProject() {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
     title: '無題のプロジェクト',
-    canvas: { width: 1080, height: 1920, fps: 30, background: '#000000', safeArea: 'both' },
+    canvas: { width: 1080, height: 1920, fps: 30, background: '#000000', safeArea: 'natural' },
     media: [],
     clips: [],
     audio: [],
@@ -611,7 +617,7 @@ function normalizeProject(raw) {
   p.canvas.height = evenDim(num(c.height, 1920));
   p.canvas.fps = clamp(Math.round(num(c.fps, 30)), 1, 120);
   p.canvas.background = validColor(c.background) || '#000000';
-  p.canvas.safeArea = c.safeArea in SAFE_AREAS ? c.safeArea : (c.safeArea === undefined && isPortrait916(p) ? 'both' : 'none');
+  p.canvas.safeArea = c.safeArea in SAFE_AREAS ? c.safeArea : (c.safeArea === undefined && isPortrait916(p) ? 'natural' : 'none');
 
   if (raw.styles && typeof raw.styles === 'object') p.styles = normalizeStyles(raw.styles, w);
 
@@ -1141,8 +1147,9 @@ function drawTelop(ctx, p, telop, t, kOverride, cam, imageFor) {
   // 挿絵（画像を重ねる）: telop.media に画像素材。important が false のもの（飾り）だけはセーフゾーンの外に出してよい
   const isImg = !!telop.media;
   const imgMedia = isImg ? p.media.find(m => m.id === telop.media) : null;
-  const guarded = !isImg || telop.important !== false;
-  // セーフゾーン（縦動画で、アプリの表示に重ならない範囲）。文字・注釈・大事な挿絵はその中に収める
+  // セーフゾーンは目安。決まった位置（position）で置くものだけその中に収め、自分で動かした位置（x・y）はそのまま使う
+  const custom = isNum(telop.x) && isNum(telop.y);
+  const guarded = (!isImg || telop.important !== false) && !custom;
   const sr = guarded ? safeRect(p) : null;
   const A = sr ? { x0: sr[0] * W, y0: sr[1] * H, x1: sr[2] * W, y1: sr[3] * H } : { x0: 0, y0: 0, x1: W, y1: H };
   if (sr && cam && (cam.dx || cam.dy || cam.rot || cam.scale !== 1)) {
@@ -1185,7 +1192,6 @@ function drawTelop(ctx, p, telop, t, kOverride, cam, imageFor) {
 
   const pos = POSITIONS[st.position] || POSITIONS.bottom;
   const align = st.align || pos.align || 'center';
-  const custom = isNum(telop.x) && isNum(telop.y);
   // 決まった位置は、セーフゾーンがあればその中の割合として置く
   const ax = custom ? telop.x * W : sr ? lerp(A.x0, A.x1, pos.x) : pos.x * W;
   const ay = custom ? telop.y * H : sr ? lerp(A.y0, A.y1, pos.y) : pos.y * H;
@@ -2084,7 +2090,7 @@ function buildAiPrompt(p, request, opts = {}) {
   if (vertical) {
     L.push('- ショート動画のコツ: 最初の1〜2秒に、続きを見たくなる一言（"hook" / "hook-red" スタイル）を置く。話し言葉の字幕は "short" か "karaoke"（読む所に色が付く）、大事な一語は "word-pop"。');
     L.push('- 会話は縦書きの吹き出し（"tate-bubble" / "tate-bubble-black"）、オチや拒否は "stamp-red" と effects の "grayout"（同じ start）で前の場面を灰色に沈めると効果的。動画全体に出すタイトルは "header-title"（start 0、end は動画の長さ）。');
-    if (safeRect(p)) L.push('- 画面の端やアプリのボタンに隠れる所は KIRIBARI が自動で避けるので、気にしなくてかまいません。位置は "position" で大まかに決めるだけで十分です。');
+    if (safeRect(p)) L.push('- 画面の端やアプリのボタン（デッドゾーン）は目安なので、気にしなくてかまいません。位置は "position" で大まかに決めれば、画面の真ん中を中心に自然に置かれます。');
   }
   L.push('');
   L.push('## telops の項目');
@@ -3168,7 +3174,8 @@ function addMediaToTimeline(p, m, opt = {}) {
   // 画面と素材の縦横比が大きく違う（縦の画面に横の動画など）ときは、ぼかし背景で全体を見せる
   const ra = m.width && m.height ? (m.width / m.height) / (p.canvas.width / p.canvas.height) : 1;
   // 画像は注釈・図・商品などの情報が写っていることが多いので、セーフゾーンの中に全体を収める
-  const fit = m.kind === 'image' && safeRect(p) ? 'safe' : ra > 1.15 || ra < 1 / 1.15 ? 'blur' : 'cover';
+  // ボタンも避ける設定のときだけ、画像は全体を避けた範囲に収める（ふつうは画面に合わせる）
+  const fit = m.kind === 'image' && safeRect(p) && p.canvas.safeArea !== 'natural' ? 'safe' : ra > 1.15 || ra < 1 / 1.15 ? 'blur' : 'cover';
   const c = { id: nextId('c', p.clips), media: m.id, in: 0, out: r3(m.kind === 'image' ? IMAGE_DEFAULT : m.duration), volume: 1, fit, panX: 0, panY: 0, zoom: 1 };
   const idx = isNum(opt.index) ? clamp(opt.index, 0, p.clips.length) : p.clips.length;
   p.clips.splice(idx, 0, c);
@@ -4192,15 +4199,15 @@ function renderSettings(box) {
   box.append(row('背景色', h('input', { type: 'color', value: toHex(c.background), onchange: e => commit(pp => { pp.canvas.background = e.target.value; }) })));
 
   box.append(h('h3', {}, 'ショート動画'));
-  // 画面の端・ボタンの下（デッドゾーン）は自動で避ける。使う人はふつう気にしなくてよいので、選ぶところは奥にしまう
-  const sz = h('details', { class: 'more' }, h('summary', {}, '画面の端・ボタンの下（自動で避けます）'));
+  // 画面の端・ボタンの下（デッドゾーン）は目安。使う人はふつう気にしなくてよいので、選ぶところは奥にしまう
+  const sz = h('details', { class: 'more' }, h('summary', {}, '画面の端・ボタンの下（目安）'));
   sz.append(row('避ける範囲', selectBox(opts(SAFE_AREAS), c.safeArea, v => commit(pp => { pp.canvas.safeArea = v; }))));
   if (c.safeArea !== 'none' && !isPortrait916(p)) sz.append(h('p', { class: 'muted small' }, '縦 9:16 の画面のときだけ使われます。'));
   else if (c.safeArea !== 'none' && SAFE_AREAS[c.safeArea].zones) {
     const used = [...new Set(SAFE_AREAS[c.safeArea].zones.map(z => z.kind))];
     sz.append(h('ul', { class: 'zone-legend' }, ...used.map(k => h('li', {}, h('i', { style: `background:${ZONE_KINDS[k].swatch}` }), ZONE_KINDS[k].label))));
   }
-  sz.append(h('p', { class: 'muted small' }, '字幕・注釈・挿絵は、アプリのボタンや説明文に隠れない所へ自動で置かれます。ふつうは変えなくてかまいません。プレビューの「▣ 安全枠」で隠れる所を見られます（書き出しには入りません）。'));
+  sz.append(h('p', { class: 'muted small' }, 'デッドゾーンは目安で、必ず守るものではありません。「ふつう」は真ん中そろえで端だけ少し空けます。ボタンまで避けたいときだけ変えてください（真ん中が左に寄ります）。ドラッグで動かした位置はそのまま使います。「▣ 安全枠」で見られます（書き出しには入りません）。'));
   box.append(sz);
   const d = projectDuration(p);
   const lim = SHORT_LIMITS.find(x => d <= x.sec);
@@ -4248,7 +4255,7 @@ function renderMedia() {
       h('div', { class: 'btns' },
         miss ? h('button', { title: 'ファイルを選んでつなぎ直す', onclick: () => relink(m.id) }, '選ぶ')
           : h('button', { title: 'タイムラインに追加', onclick: () => { let id; commit(p => { id = addMediaToTimeline(p, m, { keepCanvas: true }); }); select(id); } }, '＋'),
-        m.kind === 'image' && !miss ? h('button', { title: '再生位置に挿絵として重ねる（セーフゾーンの中に置かれます）', onclick: () => addOverlayAt(S.t, m) }, '挿絵') : null,
+        m.kind === 'image' && !miss ? h('button', { title: '再生位置に挿絵として重ねる', onclick: () => addOverlayAt(S.t, m) }, '挿絵') : null,
         h('button', { title: '素材を削除', onclick: () => removeMedia(m.id) }, '✕')));
     list.append(item);
   }

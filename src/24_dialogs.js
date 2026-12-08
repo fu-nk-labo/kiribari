@@ -15,7 +15,7 @@ function renderMedia() {
       h('div', { class: 'btns' },
         miss ? h('button', { title: 'ファイルを選んでつなぎ直す', onclick: () => relink(m.id) }, '選ぶ')
           : h('button', { title: 'タイムラインに追加', onclick: () => { let id; commit(p => { id = addMediaToTimeline(p, m, { keepCanvas: true }); }); select(id); } }, '＋'),
-        m.kind === 'image' && !miss ? h('button', { title: '再生位置に挿絵として重ねる（セーフゾーンの中に置かれます）', onclick: () => addOverlayAt(S.t, m) }, '挿絵') : null,
+        m.kind === 'image' && !miss ? h('button', { title: '再生位置に挿絵として重ねる', onclick: () => addOverlayAt(S.t, m) }, '挿絵') : null,
         h('button', { title: '素材を削除', onclick: () => removeMedia(m.id) }, '✕')));
     list.append(item);
   }

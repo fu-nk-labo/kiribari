@@ -42,7 +42,7 @@ function buildAiPrompt(p, request, opts = {}) {
   if (vertical) {
     L.push('- ショート動画のコツ: 最初の1〜2秒に、続きを見たくなる一言（"hook" / "hook-red" スタイル）を置く。話し言葉の字幕は "short" か "karaoke"（読む所に色が付く）、大事な一語は "word-pop"。');
     L.push('- 会話は縦書きの吹き出し（"tate-bubble" / "tate-bubble-black"）、オチや拒否は "stamp-red" と effects の "grayout"（同じ start）で前の場面を灰色に沈めると効果的。動画全体に出すタイトルは "header-title"（start 0、end は動画の長さ）。');
-    if (safeRect(p)) L.push('- 画面の端やアプリのボタンに隠れる所は KIRIBARI が自動で避けるので、気にしなくてかまいません。位置は "position" で大まかに決めるだけで十分です。');
+    if (safeRect(p)) L.push('- 画面の端やアプリのボタン（デッドゾーン）は目安なので、気にしなくてかまいません。位置は "position" で大まかに決めれば、画面の真ん中を中心に自然に置かれます。');
   }
   L.push('');
   L.push('## telops の項目');

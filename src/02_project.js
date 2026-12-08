@@ -26,7 +26,8 @@ const CANVAS_PRESETS = [
  *  shape … 確認用の枠（テンプレートの境界）
  * tiktok  … 右下はいいね・コメントのボタン列。上の段だけは右へ広い
  * youtube … YouTube ショート。境界は 左48・上373・右880・下1414。その下の帯（〜1553）と右のボタン列（高く評価・コメント…）は避ける
- * both    … 両方に同じ動画を出すときの共通の範囲。既定（使う人がデッドゾーンを気にしなくてよいように）
+ * natural … 既定。画面の真ん中を中心に、左右5%・上下10%だけ空ける（ボタンは避けず、見た目の自然さを優先）
+ * both    … 両方に同じ動画を出すときの共通の範囲（右のボタンを避けるぶん、真ん中が左に寄る）
  * zones   … 避ける理由ごとの範囲 [左, 上, 右, 下]（1080×1920 の px）。確認用の枠をこの色分けで描く */
 const ZONE_KINDS = {
   title: { label: 'タイトルセーフの外：動画の再生時に見切れる（左右5%・上下3%前後）', color: 'rgba(200,0,0,0.45)', swatch: '#9a0000' },
@@ -35,19 +36,24 @@ const ZONE_KINDS = {
   caption: { label: 'キャプション干渉：プレビュー再生時に白い文字が乗る', color: 'rgba(225,225,225,0.45)', swatch: '#ebebeb' },
 };
 const SAFE_AREAS = {
+  natural: {
+    label: 'ふつう（真ん中そろえ。画面の端だけ少し空ける）',
+    rect: [54 / 1080, 192 / 1920, 1026 / 1080, 1728 / 1920],
+    shape: [[54, 192], [1026, 192], [1026, 1728], [54, 1728]].map(([x, y]) => [x / 1080, y / 1920]),
+  },
   both: {
-    label: 'おまかせ（TikTok・YouTube ショートのどちらでも隠れない範囲）',
+    label: 'ボタンも避ける：TikTok・YouTube ショートの両方（真ん中が左に寄る）',
     rect: [84 / 1080, 405 / 1920, 808 / 1080, 1382 / 1920],
     shape: [[51, 373], [880, 373], [880, 802], [843, 802], [843, 1414], [51, 1414]].map(([x, y]) => [x / 1080, y / 1920]),
   },
   tiktok: {
-    label: 'TikTok（目安）',
+    label: 'ボタンも避ける：TikTok（目安）',
     rect: [84 / 1080, 304 / 1920, 808 / 1080, 1536 / 1920],
     shape: [[51, 269], [1029, 269], [1029, 802], [843, 802], [843, 1572], [51, 1572]].map(([x, y]) => [x / 1080, y / 1920]),
     inner: [[84, 304], [992, 304], [992, 768], [808, 768], [808, 1536], [84, 1536]].map(([x, y]) => [x / 1080, y / 1920]),
   },
   youtube: {
-    label: 'YouTube ショート（目安）',
+    label: 'ボタンも避ける：YouTube ショート（目安）',
     rect: [80 / 1080, 405 / 1920, 848 / 1080, 1382 / 1920],
     shape: [[48, 373], [880, 373], [880, 1414], [48, 1414]].map(([x, y]) => [x / 1080, y / 1920]),
     zones: [
@@ -76,7 +82,7 @@ function newProject() {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
     title: '無題のプロジェクト',
-    canvas: { width: 1080, height: 1920, fps: 30, background: '#000000', safeArea: 'both' },
+    canvas: { width: 1080, height: 1920, fps: 30, background: '#000000', safeArea: 'natural' },
     media: [],
     clips: [],
     audio: [],
@@ -147,7 +153,7 @@ function normalizeProject(raw) {
   p.canvas.height = evenDim(num(c.height, 1920));
   p.canvas.fps = clamp(Math.round(num(c.fps, 30)), 1, 120);
   p.canvas.background = validColor(c.background) || '#000000';
-  p.canvas.safeArea = c.safeArea in SAFE_AREAS ? c.safeArea : (c.safeArea === undefined && isPortrait916(p) ? 'both' : 'none');
+  p.canvas.safeArea = c.safeArea in SAFE_AREAS ? c.safeArea : (c.safeArea === undefined && isPortrait916(p) ? 'natural' : 'none');
 
   if (raw.styles && typeof raw.styles === 'object') p.styles = normalizeStyles(raw.styles, w);
 

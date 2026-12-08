@@ -283,15 +283,15 @@ function renderSettings(box) {
   box.append(row('背景色', h('input', { type: 'color', value: toHex(c.background), onchange: e => commit(pp => { pp.canvas.background = e.target.value; }) })));
 
   box.append(h('h3', {}, 'ショート動画'));
-  // 画面の端・ボタンの下（デッドゾーン）は自動で避ける。使う人はふつう気にしなくてよいので、選ぶところは奥にしまう
-  const sz = h('details', { class: 'more' }, h('summary', {}, '画面の端・ボタンの下（自動で避けます）'));
+  // 画面の端・ボタンの下（デッドゾーン）は目安。使う人はふつう気にしなくてよいので、選ぶところは奥にしまう
+  const sz = h('details', { class: 'more' }, h('summary', {}, '画面の端・ボタンの下（目安）'));
   sz.append(row('避ける範囲', selectBox(opts(SAFE_AREAS), c.safeArea, v => commit(pp => { pp.canvas.safeArea = v; }))));
   if (c.safeArea !== 'none' && !isPortrait916(p)) sz.append(h('p', { class: 'muted small' }, '縦 9:16 の画面のときだけ使われます。'));
   else if (c.safeArea !== 'none' && SAFE_AREAS[c.safeArea].zones) {
     const used = [...new Set(SAFE_AREAS[c.safeArea].zones.map(z => z.kind))];
     sz.append(h('ul', { class: 'zone-legend' }, ...used.map(k => h('li', {}, h('i', { style: `background:${ZONE_KINDS[k].swatch}` }), ZONE_KINDS[k].label))));
   }
-  sz.append(h('p', { class: 'muted small' }, '字幕・注釈・挿絵は、アプリのボタンや説明文に隠れない所へ自動で置かれます。ふつうは変えなくてかまいません。プレビューの「▣ 安全枠」で隠れる所を見られます（書き出しには入りません）。'));
+  sz.append(h('p', { class: 'muted small' }, 'デッドゾーンは目安で、必ず守るものではありません。「ふつう」は真ん中そろえで端だけ少し空けます。ボタンまで避けたいときだけ変えてください（真ん中が左に寄ります）。ドラッグで動かした位置はそのまま使います。「▣ 安全枠」で見られます（書き出しには入りません）。'));
   box.append(sz);
   const d = projectDuration(p);
   const lim = SHORT_LIMITS.find(x => d <= x.sec);

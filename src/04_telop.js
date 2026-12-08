@@ -109,8 +109,9 @@ function drawTelop(ctx, p, telop, t, kOverride, cam, imageFor) {
   // 挿絵（画像を重ねる）: telop.media に画像素材。important が false のもの（飾り）だけはセーフゾーンの外に出してよい
   const isImg = !!telop.media;
   const imgMedia = isImg ? p.media.find(m => m.id === telop.media) : null;
-  const guarded = !isImg || telop.important !== false;
-  // セーフゾーン（縦動画で、アプリの表示に重ならない範囲）。文字・注釈・大事な挿絵はその中に収める
+  // セーフゾーンは目安。決まった位置（position）で置くものだけその中に収め、自分で動かした位置（x・y）はそのまま使う
+  const custom = isNum(telop.x) && isNum(telop.y);
+  const guarded = (!isImg || telop.important !== false) && !custom;
   const sr = guarded ? safeRect(p) : null;
   const A = sr ? { x0: sr[0] * W, y0: sr[1] * H, x1: sr[2] * W, y1: sr[3] * H } : { x0: 0, y0: 0, x1: W, y1: H };
   if (sr && cam && (cam.dx || cam.dy || cam.rot || cam.scale !== 1)) {
@@ -153,7 +154,6 @@ function drawTelop(ctx, p, telop, t, kOverride, cam, imageFor) {
 
   const pos = POSITIONS[st.position] || POSITIONS.bottom;
   const align = st.align || pos.align || 'center';
-  const custom = isNum(telop.x) && isNum(telop.y);
   // 決まった位置は、セーフゾーンがあればその中の割合として置く
   const ax = custom ? telop.x * W : sr ? lerp(A.x0, A.x1, pos.x) : pos.x * W;
   const ay = custom ? telop.y * H : sr ? lerp(A.y0, A.y1, pos.y) : pos.y * H;

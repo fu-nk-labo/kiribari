@@ -126,7 +126,8 @@ function addMediaToTimeline(p, m, opt = {}) {
   // 画面と素材の縦横比が大きく違う（縦の画面に横の動画など）ときは、ぼかし背景で全体を見せる
   const ra = m.width && m.height ? (m.width / m.height) / (p.canvas.width / p.canvas.height) : 1;
   // 画像は注釈・図・商品などの情報が写っていることが多いので、セーフゾーンの中に全体を収める
-  const fit = m.kind === 'image' && safeRect(p) ? 'safe' : ra > 1.15 || ra < 1 / 1.15 ? 'blur' : 'cover';
+  // ボタンも避ける設定のときだけ、画像は全体を避けた範囲に収める（ふつうは画面に合わせる）
+  const fit = m.kind === 'image' && safeRect(p) && p.canvas.safeArea !== 'natural' ? 'safe' : ra > 1.15 || ra < 1 / 1.15 ? 'blur' : 'cover';
   const c = { id: nextId('c', p.clips), media: m.id, in: 0, out: r3(m.kind === 'image' ? IMAGE_DEFAULT : m.duration), volume: 1, fit, panX: 0, panY: 0, zoom: 1 };
   const idx = isNum(opt.index) ? clamp(opt.index, 0, p.clips.length) : p.clips.length;
   p.clips.splice(idx, 0, c);
