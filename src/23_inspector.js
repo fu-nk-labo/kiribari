@@ -96,7 +96,16 @@ function renderTelopPanel(box, t) {
     box.append(row('扱い', selectBox([
       { value: 'important', label: '大事なもの（図・注釈・商品など）：セーフゾーンの中に収める' },
       { value: 'deco', label: '飾り：画面の端やボタンの下にかかってもよい' }], t.important === false ? 'deco' : 'important',
-      v => editSel(x => { if (v === 'deco') x.important = false; else delete x.important; }))));
+      v => editSel(x => { if (v === 'deco') { x.important = false; delete x.keep; } else delete x.important; }))));
+    if (t.important !== false) {
+      // 人物・キャラの挿絵: 顔など大事な部分だけ内側に置き、体は画面の端やボタンの下にかかってもよい
+      const custom = Array.isArray(t.keep);
+      const kopts = Object.entries(KEEP_AREAS).map(([value, a]) => ({ value, label: a.label }));
+      if (custom) kopts.push({ value: 'custom', label: `指定した範囲（${t.keep.map(v => Math.round(v * 100)).join(', ')}%）` });
+      box.append(row('大事な部分', selectBox(kopts, custom ? 'custom' : t.keep || 'all',
+        v => editSel(x => { if (v === 'all') delete x.keep; else if (v !== 'custom') x.keep = v; }))));
+      box.append(h('p', { class: 'small' }, '人物やキャラの絵は「顔のあたり」にすると、顔だけは必ずセーフゾーンの中に置き、体は画面の端にかかって大きく見せられます（確認の枠では黄色の点線）。'));
+    }
   } else {
     box.append(h('textarea', { rows: 3, placeholder: '文字（改行できます）', oninput: e => editSel(x => { x.text = e.target.value || ' '; }, 'text', true) }, t.text));
   }
@@ -134,7 +143,7 @@ function renderTelopPanel(box, t) {
   const more = h('details', { class: 'more', open: !!localStorage.getItem('kiribari:moreOpen') || null, ontoggle: e => e.target.open ? localStorage.setItem('kiribari:moreOpen', '1') : localStorage.removeItem('kiribari:moreOpen') }, h('summary', {}, 'このテロップだけ見た目を変える'));
   const ov = (label, key, ctl) => row(label, ...[].concat(ctl), t[key] !== undefined ? h('button', { class: 'reset', title: 'スタイルの値に戻す', onclick: () => editSel(x => { delete x[key]; }) }, '戻す') : null);
   const color = key => h('input', { type: 'color', value: toHex(st[key]), oninput: e => editSel(x => { x[key] = e.target.value; }, 'c' + key, true), onchange: () => renderInspector() });
-  more.append(
+  more.append(...[
     ov('書体', 'font', selectBox([...FONT_CHOICES, ...(FONT_CHOICES.some(f => f.value === st.font) ? [] : [{ label: 'その他', value: st.font }])], st.font, v => editSel(x => { x.font = v; }))),
     ov('大きさ', 'size', rangeBox(st.size, 12, 240, 1, live('size', (x, v) => { x.size = v; }), v => String(Math.round(v)))),
     ov('文字の色', 'color', [color('color'), st.gradient ? h('span', { class: 'muted' }, 'グラデ') : null]),
@@ -146,7 +155,7 @@ function renderTelopPanel(box, t) {
     ov('飾り', 'deco', selectBox(opts(DECOS), st.deco, v => editSel(x => { x.deco = v; }))),
     ov('灰色に沈めない', 'keepColor', h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.keepColor || null, onchange: e => editSel(x => { x.keepColor = e.target.checked; }) }), '「灰色に沈める」演出でも色を残す')),
     ov('傾き', 'rotate', rangeBox(st.rotate, -45, 45, 1, live('rot', (x, v) => { x.rotate = v; }), v => Math.round(v) + '°')),
-  );
+  ].filter(Boolean));
   box.append(more);
 
   const bt = beatTimes(S.p);

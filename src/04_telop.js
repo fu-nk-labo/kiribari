@@ -174,7 +174,31 @@ function drawTelop(ctx, p, telop, t, kOverride, cam, imageFor) {
       tb: (st.tail.startsWith('bottom') ? tailH : 0) * s.scale * s.sy, tt: (st.tail.startsWith('top') ? tailH : 0) * s.scale * s.sy };
   };
   let E = extent();
-  if (sr && !flowing) {
+  // 挿絵の「大事な部分」（顔など）だけを内側に収める。体や背景は端・ボタンの下にかかってもよい
+  const kr = isImg && sr ? keepRect(telop) : null;
+  let KB = null;
+  if (kr) {
+    // 大事な部分を、拡大・回転したあとの画面上の範囲（中心からのずれ）で測る。画像の縁に接する側はフチや形の広がりも含める
+    const lx0 = kr[0] <= 0 ? -halfW : -bw / 2 + kr[0] * bw, lx1 = kr[2] >= 1 ? halfW : -bw / 2 + kr[2] * bw;
+    const ly0 = kr[1] <= 0 ? -halfH - (st.tail.startsWith('top') ? tailH : 0) : -bh / 2 + kr[1] * bh;
+    const ly1 = kr[3] >= 1 ? halfH + (st.tail.startsWith('bottom') ? tailH : 0) : -bh / 2 + kr[3] * bh;
+    const cs = Math.cos(rad), sn = Math.sin(rad);
+    const measure = () => {
+      const gx = s.scale * s.sx, gy = s.scale * s.sy;
+      const o = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      for (const [x, y] of [[lx0, ly0], [lx1, ly0], [lx0, ly1], [lx1, ly1]]) {
+        const X = x * gx * cs - y * gy * sn, Y = x * gx * sn + y * gy * cs;
+        o.x0 = Math.min(o.x0, X); o.x1 = Math.max(o.x1, X); o.y0 = Math.min(o.y0, Y); o.y1 = Math.max(o.y1, Y);
+      }
+      return o;
+    };
+    let o = measure();
+    const fit = Math.min(1, (A.x1 - A.x0) / Math.max(1e-6, o.x1 - o.x0), (A.y1 - A.y0) / Math.max(1e-6, o.y1 - o.y0));
+    if (fit < 1) { s.scale *= fit * 0.999; o = measure(); E = extent(); }
+    cx = clamp(cx, A.x0 - o.x0, A.x1 - o.x1);
+    cy = clamp(cy, A.y0 - o.y0, A.y1 - o.y1);
+    KB = { x0: cx + o.x0, y0: cy + o.y0, x1: cx + o.x1, y1: cy + o.y1 };
+  } else if (sr && !flowing) {
     // セーフゾーンの中に、登場・退場・動きのどのコマでも収める（入りきらないときだけ少し縮める）
     const fit = Math.min(1, (A.x1 - A.x0) / (2 * E.ex), (A.y1 - A.y0) / (2 * E.ey + E.tb + E.tt));
     if (fit < 1) { s.scale *= fit * 0.999; E = extent(); }
@@ -269,8 +293,10 @@ function drawTelop(ctx, p, telop, t, kOverride, cam, imageFor) {
   if (st.deco !== 'none') drawDeco(ctx, st, box, lt, k, seed, 'front');
   ctx.restore();
   const isBand = st.shape === 'band' && !flowing;
-  return { cx, cy, w: box.w, h: box.h, x0: isBand ? Math.min(cx - E.ex, cx + band[0] * bsx) : cx - E.ex, y0: cy - E.ey - E.tt,
-    x1: isBand ? Math.max(cx + E.ex, cx + band[1] * bsx) : cx + E.ex, y1: cy + E.ey + E.tb, flowing, free: !guarded };
+  const vis = { x0: isBand ? Math.min(cx - E.ex, cx + band[0] * bsx) : cx - E.ex, y0: cy - E.ey - E.tt,
+    x1: isBand ? Math.max(cx + E.ex, cx + band[1] * bsx) : cx + E.ex, y1: cy + E.ey + E.tb };
+  // x0〜y1 はセーフゾーンに収める範囲（大事な部分を決めた挿絵ではその部分）、vis は実際に見える範囲全体
+  return Object.assign({ cx, cy, w: box.w, h: box.h, flowing, free: !guarded, keep: !!KB, vis }, KB || vis);
 }
 
 /* ---------- 形（箱・帯・吹き出しなど） ---------- */

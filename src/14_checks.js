@@ -97,8 +97,9 @@ function hiddenTextIssues(p, ctx) {
       if (e - s < 0.1) continue;
       const t = s + Math.min(0.8, (e - s) / 2);
       const draw = tl => { ctx.save(); try { return drawTelop(ctx, p, tl, t, undefined, cameraAt(p, t)); } finally { ctx.restore(); } };
-      const ba = draw(a), bb = draw(b);
-      if (!ba || !bb) continue;
+      const ba = draw(a), b0 = draw(b);
+      if (!ba || !b0) continue;
+      const bb = b0.vis || b0;   // 挿絵は見える範囲全体で比べる
       const ix = Math.min(ba.x1, bb.x1) - Math.max(ba.x0, bb.x0), iy = Math.min(ba.y1, bb.y1) - Math.max(ba.y0, bb.y0);
       if (ix > 0 && iy > 0 && ix * iy > 0.2 * (ba.x1 - ba.x0) * (ba.y1 - ba.y0)) {
         out.push({ id: a.id, t: r3(t), text: `${fmtTime(t, 1)}「${a.text.replace(/\s+/g, ' ').slice(0, 14)}」が挿絵「${b.text.slice(0, 12)}」の下に隠れています（位置を変えるか、テロップを後ろに並べてください）` });

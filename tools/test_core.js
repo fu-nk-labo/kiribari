@@ -11,7 +11,7 @@ const src = files.map(f => fs.readFileSync(path.join(root, 'src', f), 'utf8')).j
 const names = ['parseTime', 'fmtTime', 'newProject', 'normalizeProject', 'projectDuration', 'clipAtTime', 'layoutClips', 'STYLE_PRESETS', 'getStyle',
   'normalizeTelop', 'resolveTelop', 'EFFECTS', 'normalizeEffect', 'beatTimes', 'detectBeats', 'quantizeTelops', 'parseSubtitles', 'toSrt',
   'buildAiPrompt', 'extractAiJson', 'applyAiReply', 'Mp4Muxer', 'cameraAt', 'nextId', 'ANIMATIONS', 'LOOPS', 'SHAPES', 'DECOS',
-  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds', 'SAFE_AREAS', 'ZONE_KINDS', 'zonesHit', 'wrapVertical', 'telopFilterAt', 'contentFilterAt', 'drawTelop', 'deadZoneNotes', 'hiddenTextIssues'];
+  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds', 'SAFE_AREAS', 'ZONE_KINDS', 'zonesHit', 'wrapVertical', 'telopFilterAt', 'contentFilterAt', 'drawTelop', 'deadZoneNotes', 'hiddenTextIssues', 'keepRect', 'KEEP_AREAS'];
 const K = new Function(src + '\nreturn {' + names.join(',') + '};')();
 
 let n = 0;
@@ -275,6 +275,34 @@ test('挿絵・画像はデッドゾーンに置かない（飾りは別）', ()
   assert.deepStrictEqual(K.hiddenTextIssues(q, fakeCtx()).map(x => x.id), ['n']);
   q.telops.reverse();
   assert.deepStrictEqual(K.hiddenTextIssues(q, fakeCtx()), []);
+});
+
+test('人物の挿絵は顔だけ内側（体は見切れてよい）', () => {
+  for (const area of ['youtube', 'tiktok']) {
+    const { project: p, warnings } = K.normalizeProject({
+      canvas: { width: 1080, height: 1920, fps: 30, safeArea: area },
+      media: [{ id: 'm1', name: 'chara.png', size: 1, kind: 'image', width: 600, height: 1200 }],
+      telops: [
+        { id: 'a', start: 0, end: 3, media: 'm1', imgW: 0.9, style: 'img', keep: 'face', x: 0.75, y: 0.85, animIn: 'pop', loop: 'shake' },
+        { id: 'b', start: 0, end: 3, media: 'm1', imgW: 0.7, style: 'img-sticker', keep: [0.1, 0, 0.9, 0.3], position: 'bottom-left' },
+        { id: 'c', start: 0, end: 3, media: 'm1', imgW: 0.5, style: 'img', keep: 'nope' },
+        { id: 'd', start: 0, end: 3, media: 'm1', imgW: 0.5, style: 'img', keep: 'face', important: false },
+      ],
+      effects: [{ type: 'shake', start: 0, end: 3, strength: 2 }],
+    });
+    assert.strictEqual(p.telops[0].keep, 'face');
+    assert.deepStrictEqual(p.telops[1].keep, [0.1, 0, 0.9, 0.3]);
+    assert.strictEqual(p.telops[2].keep, undefined);
+    assert.ok(warnings.some(x => x.includes('nope')));
+    assert.strictEqual(p.telops[3].keep, undefined, '飾りには大事な部分はない');
+    assert.deepStrictEqual(K.keepRect(p.telops[0]), K.KEEP_AREAS.face.r);
+    assert.deepStrictEqual(K.safeZoneIssues(p, fakeCtx()), [], area + ': 顔はどのコマでもセーフゾーンの中');
+    const b = K.drawTelop(fakeCtx(), p, p.telops[0], 1.5);
+    const sr = K.safeRect(p), W = 1080, H = 1920;
+    assert.ok(b.keep && b.x0 >= sr[0] * W - 0.5 && b.x1 <= sr[2] * W + 0.5 && b.y0 >= sr[1] * H - 0.5 && b.y1 <= sr[3] * H + 0.5, '顔の範囲: ' + JSON.stringify(b));
+    assert.ok(b.vis.y1 > sr[3] * H + 100 || b.vis.x1 > sr[2] * W + 100, '体は外へ出てよい: ' + JSON.stringify(b.vis));
+    assert.ok(b.vis.x1 - b.vis.x0 > 0.85 * W, '小さくしない: ' + JSON.stringify(b.vis));
+  }
 });
 
 test('MP4 の組み立て（箱の構造）', () => {

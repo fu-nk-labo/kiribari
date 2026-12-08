@@ -265,6 +265,40 @@ function allStyleNames(p) {
   return [...Object.keys(STYLE_PRESETS), ...Object.keys((p && p.styles) || {}).filter(k => !STYLE_PRESETS[k])];
 }
 
+/**
+ * 挿絵の「大事な部分」。ここだけは必ずセーフゾーンの中に置き、残り（体・背景）は画面の端やボタンの下にかかってもよい
+ * 値は画像の中の割合 [左, 上, 右, 下]。telop.keep には名前か、この形の配列を書く
+ */
+const KEEP_AREAS = {
+  all: { label: '全体（図・注釈・商品など）', r: [0, 0, 1, 1] },
+  face: { label: '顔のあたり（上の真ん中）', r: [0.2, 0, 0.8, 0.45] },
+  top: { label: '上半分（頭・上半身）', r: [0, 0, 1, 0.5] },
+  center: { label: '真ん中', r: [0.2, 0.2, 0.8, 0.8] },
+  bottom: { label: '下半分', r: [0, 0.5, 1, 1] },
+};
+/** 挿絵の大事な部分 [左, 上, 右, 下]（全体なら null） */
+function keepRect(telop) {
+  const k = telop && telop.keep;
+  const r = Array.isArray(k) ? k : k && KEEP_AREAS[k] ? KEEP_AREAS[k].r : null;
+  return r && !(r[0] <= 0 && r[1] <= 0 && r[2] >= 1 && r[3] >= 1) ? r : null;
+}
+function cleanKeep(v, w, where) {
+  if (v == null || v === 'all') return undefined;
+  if (typeof v === 'string') {
+    if (KEEP_AREAS[v]) return v;
+    w.push(`${where}: keep "${v}" はないので全体にしました`); return undefined;
+  }
+  if (Array.isArray(v) && v.length === 4 && v.every(x => isNum(num(x, NaN)))) {
+    let [x0, y0, x1, y1] = v.map(x => clamp(num(x), 0, 1));
+    if (x1 < x0) [x0, x1] = [x1, x0];
+    if (y1 < y0) [y0, y1] = [y1, y0];
+    if (x1 - x0 < 0.05 || y1 - y0 < 0.05) { w.push(`${where}: keep が小さすぎるので全体にしました`); return undefined; }
+    return [x0, y0, x1, y1].map(r3);
+  }
+  w.push(`${where}: keep は名前か [左, 上, 右, 下] で書いてください（全体にしました）`);
+  return undefined;
+}
+
 /** テロップ1枚を正しい形に直す。だめなら null */
 function normalizeTelop(raw, p, w, where) {
   if (!raw || typeof raw !== 'object') { w.push(`${where}: 形式が違うので飛ばしました`); return null; }
@@ -295,6 +329,7 @@ function normalizeTelop(raw, p, w, where) {
     t.media = media;
     t.imgW = r3(clamp(num(raw.imgW, 0.5), 0.05, 1));
     if (raw.important === false) t.important = false;   // 飾り（セーフゾーンの外に出してよい）
+    else { const k = cleanKeep(raw.keep, w, where); if (k !== undefined) t.keep = k; }   // 大事な部分だけ内側に
   }
   Object.assign(t, cleanStyleProps(raw, w, where));
   delete t.label; delete t.cat; delete t.base;

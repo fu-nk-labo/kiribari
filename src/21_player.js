@@ -71,6 +71,11 @@ function drawSafeOverlay(ctx, p, sc, boxes) {
   ctx.setLineDash([]); ctx.lineWidth = 4 / sc; ctx.strokeStyle = '#ff3030';
   for (const b of boxes) {
     if (b.flowing || b.free) continue;
+    if (b.keep) {
+      // 挿絵の大事な部分（ここだけは内側に置く）を黄色の点線で
+      ctx.save(); ctx.setLineDash([8 / sc, 6 / sc]); ctx.lineWidth = 3 / sc; ctx.strokeStyle = '#ffd84a';
+      ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); ctx.restore();
+    }
     if (b.x0 < rx0 * W - 1 || b.y0 < ry0 * H - 1 || b.x1 > rx1 * W + 1 || b.y1 > ry1 * H + 1) ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
   }
   ctx.restore();
