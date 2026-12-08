@@ -7,6 +7,7 @@
 - 利用者が保存した `*.kiribari.json` を読み、`telops` / `effects` / `styles` を書き換えてください。仕様は [docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md)。
 - `media` / `clips` / `audio` は利用者の素材と結び付いているので、頼まれない限り変えないでください（`media` の `name` と `size` は変えない）。
 - 時間は秒。動画の長さは `clips` の `out - in` の合計です。テロップは 1秒あたり 6〜8文字 で読める長さにし、重なるときは `position` を変えます。
+- 縦 9:16（ショート動画）が基本です。1枚は 1行10〜12文字・2行までにし、長い文は意味で分けます（小さくして詰め込まない）。`canvas.safeArea` が `tiktok` のときテロップは自動でセーフゾーンに収まるので、`x` / `y` より `position` を使ってください。
 - BGM の拍は `media[].beats`（`bpm` と `offset`）から計算できます: 表拍 = `audio.start + (offset + n*60/bpm - audio.in)`、裏拍 = 表拍 + 半拍。
 - 書いたあとは KIRIBARI の「開く」で読み込むと、おかしな値は直され、警告が出ます。
 
@@ -15,6 +16,7 @@
 - ビルド: `python build.py`（`src/*.js` を名前順につないで `index.html` を作る）。npm は使いません。
 - テスト: `node tools/test_core.js`。変更のあとは必ずビルドとテストを通し、`index.html` もコミットしてください（GitHub Pages がそのまま配信するため）。
 - **方針（必ず守る）**: 実行時に外部と通信するコード（fetch・CDN・解析・API 呼び出し）を入れない。AI との連携は「文章をコピー → 返事を貼る」だけ。
+- セーフゾーンを守ること: 9:16 でテロップを描く処理を変えたら、`safeZoneIssues()` のテスト（動き・手ブレ込みではみ出さない）が通ることを確かめてください。確認用の枠はプレビューだけに描き、書き出しには入れません。
 - 決まった結果を出すこと: 描画は時刻 `t` だけで決まる純粋な関数にし、乱数は `hash01()` / `noise1()` を使います（`Math.random()` は禁止。プレビューと書き出しで絵が変わるため）。
 
 ### テロップのスタイルを足す
@@ -56,8 +58,10 @@ myStyle: P('演出', '表示名', { size: 80, color: '#fff', stroke: '#000', str
 | `src/06_beats.js` | 拍の検出、テロップの拍合わせ |
 | `src/07_srt.js` | 字幕ファイル |
 | `src/08_ai.js` | AI に渡す文章、返事の読み込み |
+| `src/09_cuts.js` | ジェットカット（無音を探して詰める） |
 | `src/10_media.js` | 素材ファイル、IndexedDB |
 | `src/11_render.js` | 1コマの描画（プレビューと書き出しで共通） |
 | `src/12_mp4.js` | MP4 の組み立て |
 | `src/13_export.js` | 書き出し |
+| `src/14_checks.js` | ショートの確認（セーフゾーンのはみ出し・長さ） |
 | `src/20_app.js` 〜 `src/99_main.js` | エディタの画面 |

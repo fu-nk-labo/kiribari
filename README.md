@@ -1,10 +1,10 @@
 # KIRIBARI 切り貼り — ブラウザで動く動画編集ツール
 
-インストール不要・外部送信なしの、オープンソースの動画編集ツールです。カット編集、**約60種のテロップ（吹き出し・炎・キラキラ・ネオン・カーン！など）**、**手ブレ・衝撃・ブラー・モザイク・集中線などの演出**、**BGM の拍（表拍・裏拍）合わせ**、そして **ChatGPT や Claude にテロップと演出を作らせる連携**を備え、MP4 に書き出せます。
+インストール不要・外部送信なしの、オープンソースの**ショート動画（TikTok・YouTube ショート・リール）向け**動画編集ツールです。縦 9:16 が基本で、テロップはアプリのボタンに隠れない**セーフゾーン**に自動で収まります。カット編集、**無音を自動で詰めるジェットカット**、**約70種のテロップ（カラオケ字幕・吹き出し・炎・キラキラ・ネオン・カーン！など）**、**手ブレ・衝撃・ブラー・モザイク・集中線などの演出**、**BGM の拍（表拍・裏拍）合わせ**、そして **ChatGPT や Claude にテロップと演出を作らせる連携**を備え、MP4 に書き出せます。
 
 ![プレビュー](docs/images/preview.jpg)
 
-**バージョン：v0.1.0**（変更の記録は [CHANGELOG.md](CHANGELOG.md)）
+**バージョン：v0.2.0**（変更の記録は [CHANGELOG.md](CHANGELOG.md)）
 
 - `index.html` を開くだけで動きます（GitHub Pages にもそのまま置けます）。
 - 動画・音声・画像はブラウザの中だけで処理され、**どこにも送信されません**。
@@ -14,8 +14,11 @@
 
 | 分類 | 内容 |
 |---|---|
+| ショート動画 | 縦 1080×1920 が既定／テロップをセーフゾーン（アプリのボタン・説明文に隠れない範囲）へ自動で収める（登場の動き・手ブレ込み）／確認用の「▣ 安全枠」（書き出しには入らない）／書き出し前のはみ出し・長さチェック／15秒・30秒・60秒・3分の目安線 |
+| 横動画を縦に | 横の動画は自動で「全体＋ぼかし背景」に。「縦に切り抜く」・拡大・位置（パン）も調整できる |
+| ジェットカット | しゃべっていない所（無音）を自動で切って詰める。無音とみなす音の大きさ・長さを選べ、テロップとエフェクトも一緒に寄せる |
 | カット編集 | 動画・画像を並べる／端をドラッグして長さを調整／ドラッグで並べ替え／再生位置で分割（`S`）／元に戻す・やり直す |
-| テロップ | 約60種のスタイル（基本・帯/枠・吹き出し・演出）。15種類の登場/退場アニメ、10種類の「表示中の動き」（ふわふわ・ガタガタ・点滅・虹色・流れるコメント…）、プレビュー上でドラッグして配置、1枚ごとに色・大きさ・形・しっぽ・飾りを変更、SRT/VTT の読み込みと書き出し |
+| テロップ | 約70種のスタイル（ショート・基本・帯/枠・吹き出し・演出）。15種類の登場/退場アニメ、11種類の「表示中の動き」（カラオケ・ふわふわ・ガタガタ・点滅・虹色・流れるコメント…）、プレビュー上でドラッグして配置、1枚ごとに色・大きさ・形・しっぽ・飾りを変更、SRT/VTT の読み込みと書き出し |
 | 吹き出し | 吹き出し（しっぽ8方向）・丸・考え中（もくもく）・叫び（ギザギザ）・雲・チャット風・ひそひそ（点線）・流れるコメント |
 | 演出（テロップの飾り） | キラキラ・炎・ハート・音符・集中線（カーン！）・スピード線・紙吹雪・後光・ネオン発光・グラデーション・立体・グリッチ |
 | エフェクト（画面全体） | 手ブレ・衝撃（カーン）・パンチズーム・ゆっくりズーム・ブラー・モザイク（範囲指定可）・フラッシュ・暗転・モノクロ・セピア・周辺減光・色ズレ・キラキラ・炎・紙吹雪・雪・桜・ハート・集中線 |
@@ -30,12 +33,14 @@
 
 ## 使い方
 
-1. 動画・画像・BGM を画面にドラッグ＆ドロップ（自動でタイムラインに並びます）。
-2. 映像の端をドラッグして長さを調整、`S` で分割、真ん中をドラッグして並べ替え。
+1. 動画・画像・BGM を画面にドラッグ＆ドロップ（自動でタイムラインに並びます。画面は縦 9:16）。
+2. しゃべり動画なら、映像クリップを選んで「✂ このクリップを詰める」（ジェットカット）。映像の端をドラッグして長さを調整、`S` で分割、真ん中をドラッグして並べ替え。
 3. `T` でテロップを追加し、右のパネルでスタイルを選ぶ。プレビューのテロップはドラッグで動かせます。
 4. 「＋ エフェクト…」から手ブレ・衝撃・モザイクなどを追加。モザイクとブラーはプレビューをドラッグして範囲を指定します。
 5. 「✦ AIでテロップ」で、台本や文字起こしからテロップと演出を AI に作ってもらう（下を参照）。
-6. 「MP4 書き出し」。
+6. 「▣ 安全枠」で隠れる所を確認し、「MP4 書き出し」。書き出し前に、はみ出しと長さを確認します。
+
+セーフゾーンの数値は、1080×1920 の TikTok 画面のテンプレートを測った目安です（公式の数値ではありません。端末やアプリの版で表示は変わります）。縦 9:16 以外の画面では使いません。設定パネルで「使わない」にもできます。
 
 キー操作：`Space` 再生／停止・`S` 分割・`T` テロップ追加・`Delete` 削除・`←` `→` 1コマ移動（Shift で1秒）・`Ctrl+Z` / `Ctrl+Y` 元に戻す／やり直す・`Ctrl+D` 複製・`Ctrl+S` 保存・`Ctrl+ホイール` タイムラインの拡大縮小。
 
@@ -71,7 +76,7 @@ python dev/serve.py        # http://localhost:8765/ で確認（開発用）
 | ファイル | 中身 |
 |---|---|
 | `index.html` | ビルド済みの本体（1ファイル）。GitHub Pages ではこれが開きます |
-| `src/01〜13_*.js` | 画面を使わない部分：データの形、スタイル、テロップ描画、エフェクト、拍検出、字幕、AI 連携、描画、MP4 の組み立て、書き出し |
+| `src/01〜14_*.js` | 画面を使わない部分：データの形、スタイル、テロップ描画、エフェクト、拍検出、字幕、AI 連携、ジェットカット、描画、MP4 の組み立て、書き出し、ショートの確認 |
 | `src/20〜99_*.js` | エディタの画面（状態・再生・タイムライン・右パネル・ダイアログ・起動） |
 | `app/` | 画面の HTML と CSS |
 | `docs/PROJECT_FORMAT.md` | プロジェクト JSON の仕様（AI が書く形） |
@@ -90,4 +95,4 @@ python dev/serve.py        # http://localhost:8765/ で確認（開発用）
 
 ---
 
-**English (short)**: KIRIBARI is an open-source, install-free video editor that runs entirely in your browser (nothing is uploaded). It offers cut editing, ~60 caption styles (speech bubbles, fire, sparkles, neon, manga impact text), screen effects (camera shake, impact, blur/mosaic, particles), BGM beat detection with on-beat/off-beat snapping, an "ask your AI" workflow (copy a prompt to ChatGPT/Claude, paste back the JSON), and MP4 export via WebCodecs. MIT License.
+**English (short)**: KIRIBARI is an open-source, install-free editor for short-form vertical video (TikTok / YouTube Shorts / Reels) that runs entirely in your browser (nothing is uploaded). Captions are automatically kept inside the platform safe zone, silent parts can be removed automatically (jet cut), and landscape clips get a blurred background. It also offers cut editing, ~60 caption styles (speech bubbles, fire, sparkles, neon, manga impact text), screen effects (camera shake, impact, blur/mosaic, particles), BGM beat detection with on-beat/off-beat snapping, an "ask your AI" workflow (copy a prompt to ChatGPT/Claude, paste back the JSON), and MP4 export via WebCodecs. MIT License.

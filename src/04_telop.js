@@ -23,7 +23,7 @@ function wrapText(ctx, text, maxW) {
 
 /** テロップの時刻 t での動きの状態 */
 function telopMotion(telop, st, t) {
-  const s = { alpha: 1, scale: 1, sx: 1, sy: 1, dx: 0, dy: 0, dxPx: 0, dyPx: 0, rot: 0, reveal: 1, wipe: 1, blur: 0, shake: 0, hue: null, flow: null };
+  const s = { alpha: 1, scale: 1, sx: 1, sy: 1, dx: 0, dy: 0, dxPx: 0, dyPx: 0, rot: 0, reveal: 1, wipe: 1, blur: 0, shake: 0, hue: null, flow: null, karaoke: null };
   const len = telop.end - telop.start;
   const lt = t - telop.start;
   const aIn = ANIMATIONS[st.animIn] || ANIMATIONS.none;
@@ -57,7 +57,7 @@ function textFill(ctx, st, s, x0, y0, w, h) {
  * テロップを描く。ctx はプロジェクトの座標（幅 W × 高さ H）で描ける状態にしておく。
  * 戻り値: 描いた範囲（エディタで選択枠を出すため）
  */
-function drawTelop(ctx, p, telop, t, kOverride) {
+function drawTelop(ctx, p, telop, t, kOverride, cam) {
   const W = p.canvas.width, H = p.canvas.height, k = kOverride || Math.min(W, H) / 1080;
   const st = resolveTelop(p, telop);
   const s = telopMotion(telop, st, t);
@@ -70,7 +70,20 @@ function drawTelop(ctx, p, telop, t, kOverride) {
   ctx.textBaseline = 'middle';
   const pad = st.shape === 'none' ? 0 : st.padding * k;
   const flowing = s.flow != null;
-  const maxW = flowing ? 1e9 : W * 0.9 - pad * 2;
+  // セーフゾーン（縦動画で、アプリの表示に重ならない範囲）。あればその中に収める
+  const sr = safeRect(p);
+  const A = sr ? { x0: sr[0] * W, y0: sr[1] * H, x1: sr[2] * W, y1: sr[3] * H } : { x0: 0, y0: 0, x1: W, y1: H };
+  if (sr && cam && (cam.dx || cam.dy || cam.rot || cam.scale !== 1)) {
+    // 手ブレ・ズームなどで画面ごと動くときも、動いた後にセーフゾーンへ収まるよう範囲を内側へ
+    const sk = Math.max(1e-3, cam.scale), r = Math.abs(Math.sin((cam.rot || 0) * Math.PI / 180));
+    const mx = r * Math.max(Math.abs(A.y0 - H / 2), Math.abs(A.y1 - H / 2)), my = r * Math.max(Math.abs(A.x0 - W / 2), Math.abs(A.x1 - W / 2));
+    A.x0 = W / 2 + (A.x0 - W / 2 - cam.dx + mx) / sk; A.x1 = W / 2 + (A.x1 - W / 2 - cam.dx - mx) / sk;
+    A.y0 = H / 2 + (A.y0 - H / 2 - cam.dy + my) / sk; A.y1 = H / 2 + (A.y1 - H / 2 - cam.dy - my) / sk;
+    if (A.x1 - A.x0 < 40) A.x0 = A.x1 = (A.x0 + A.x1) / 2;
+    if (A.y1 - A.y0 < 40) A.y0 = A.y1 = (A.y0 + A.y1) / 2;
+  }
+  const edge = (Math.max(st.strokeWidth / 2, 0) + st.outerStrokeWidth + (st.borderWidth || 0) + (st.glow ? st.glowSize * 0.3 : 0)) * k;
+  const maxW = flowing ? 1e9 : (sr ? (A.x1 - A.x0) : W * 0.9) - pad * 2 - edge * 2;
   const total = Array.from(telop.text.replace(/\r?\n/g, '')).length;
   let lines = wrapText(ctx, telop.text, maxW);
   if (s.reveal < 1) {
@@ -84,16 +97,34 @@ function drawTelop(ctx, p, telop, t, kOverride) {
 
   const pos = POSITIONS[st.position] || POSITIONS.bottom;
   const align = st.align || pos.align || 'center';
-  const px = isNum(telop.x) ? telop.x : pos.x, py = isNum(telop.y) ? telop.y : pos.y;
+  const custom = isNum(telop.x) && isNum(telop.y);
+  // 決まった位置は、セーフゾーンがあればその中の割合として置く
+  const ax = custom ? telop.x * W : sr ? lerp(A.x0, A.x1, pos.x) : pos.x * W;
+  const ay = custom ? telop.y * H : sr ? lerp(A.y0, A.y1, pos.y) : pos.y * H;
   // かたまりの中心
-  let cx = align === 'left' ? px * W + bw / 2 + pad : align === 'right' ? px * W - bw / 2 - pad : px * W;
-  let cy = py * H;
-  if (!isNum(telop.y)) {
-    const half = bh / 2 + pad + (st.tail !== 'none' && st.shape !== 'none' ? size * 0.6 : 0);
-    cy = clamp(cy, H * 0.03 + half, H * 0.97 - half);
-  }
-  if (flowing) cx = lerp(W + bw / 2 + pad + 20 * k, -bw / 2 - pad - 20 * k, s.flow);
+  let cx = align === 'left' ? ax + bw / 2 + pad : align === 'right' ? ax - bw / 2 - pad : ax;
+  let cy = ay;
+  const tailH = st.tail !== 'none' && st.shape !== 'none' ? size * 0.9 : 0;
+  const halfW = bw / 2 + pad + edge, halfH = bh / 2 + pad + edge;
+  if (!sr && !custom) cy = clamp(cy, H * 0.03 + halfH + tailH / 2, H * 0.97 - halfH - tailH / 2);
+  if (flowing) cx = lerp(A.x1 + halfW + 20 * k, A.x0 - halfW - 20 * k, s.flow);
   cx += s.dx * W + s.dxPx * k; cy += s.dy * H + s.dyPx * k;
+  // 実際に見える範囲（拡大・回転・しっぽ込み）の半分の大きさ
+  const rad = ((st.rotate || 0) + s.rot) * Math.PI / 180, ca = Math.abs(Math.cos(rad)), sa = Math.abs(Math.sin(rad));
+  const extent = () => {
+    const hw = halfW * s.scale * s.sx, hh = halfH * s.scale * s.sy;
+    return { ex: ca * hw + sa * hh, ey: sa * hw + ca * hh,
+      tb: (st.tail.startsWith('bottom') ? tailH : 0) * s.scale * s.sy, tt: (st.tail.startsWith('top') ? tailH : 0) * s.scale * s.sy };
+  };
+  let E = extent();
+  if (sr && !flowing) {
+    // セーフゾーンの中に、登場・退場・動きのどのコマでも収める（入りきらないときだけ少し縮める）
+    const fit = Math.min(1, (A.x1 - A.x0) / (2 * E.ex), (A.y1 - A.y0) / (2 * E.ey + E.tb + E.tt));
+    if (fit < 1) { s.scale *= fit * 0.999; E = extent(); }
+    cx = clamp(cx, A.x0 + E.ex, A.x1 - E.ex);
+    cy = clamp(cy, A.y0 + E.ey + E.tt, A.y1 - E.ey - E.tb);
+  } else if (sr) cy = clamp(cy, A.y0 + E.ey + E.tt, A.y1 - E.ey - E.tb);
+  if (sr && flowing) { ctx.beginPath(); ctx.rect(A.x0, A.y0, A.x1 - A.x0, A.y1 - A.y0); ctx.clip(); }
 
   ctx.globalAlpha *= s.alpha;
   ctx.translate(cx, cy);
@@ -119,7 +150,10 @@ function drawTelop(ctx, p, telop, t, kOverride) {
     const g = noise1(lt * 12, seed) * 6 * k + 3 * k;
     passes.push({ dx: -g, color: 'rgba(0,255,255,0.85)' }, { dx: g, color: 'rgba(255,0,80,0.85)' });
   }
+  let karaLeft = s.karaoke != null ? Math.floor(total * s.karaoke + 1e-6) : 0;
   lines.forEach((line, i) => {
+    const karaHere = Math.min(Array.from(line).length, Math.max(0, karaLeft));
+    karaLeft -= Array.from(line).length;
     if (!line) return;
     const x = lineX(i), y = -bh / 2 + lh * (i + 0.5);
     if (st.depth) {
@@ -146,6 +180,13 @@ function drawTelop(ctx, p, telop, t, kOverride) {
     if (st.shadow && st.shadowBlur > 0) { ctx.shadowColor = st.shadow; ctx.shadowBlur = st.shadowBlur * k; ctx.shadowOffsetX = st.shadowX * k; ctx.shadowOffsetY = st.shadowY * k; }
     ctx.fillStyle = fill; ctx.fillText(line, x, y);
     ctx.restore();
+    if (s.karaoke != null && karaHere > 0) {
+      // カラオケ: 読み上げ済みの部分を差し色で塗る
+      const wpart = ctx.measureText(Array.from(line).slice(0, karaHere).join('')).width;
+      ctx.save(); ctx.beginPath(); ctx.rect(x - 20 * k, y - lh, wpart + 20 * k, lh * 2); ctx.clip();
+      if (st.stroke && st.strokeWidth) { ctx.lineWidth = st.strokeWidth * k; ctx.strokeStyle = st.stroke; ctx.strokeText(line, x, y); }
+      ctx.fillStyle = st.accent || '#ffe500'; ctx.fillText(line, x, y); ctx.restore();
+    }
     if (st.glitch && hash01(Math.floor(lt * 10), seed) < 0.3) {
       const sliceY = y + (hash01(Math.floor(lt * 10), seed + 1) - 0.5) * lh * 0.6, sh = lh * 0.15;
       ctx.save(); ctx.beginPath(); ctx.rect(x - 50 * k, sliceY, widths[i] + 100 * k, sh); ctx.clip();
@@ -154,7 +195,7 @@ function drawTelop(ctx, p, telop, t, kOverride) {
   });
   if (st.deco !== 'none') drawDeco(ctx, st, box, lt, k, seed, 'front');
   ctx.restore();
-  return { cx, cy, w: box.w, h: box.h };
+  return { cx, cy, w: box.w, h: box.h, x0: cx - E.ex, y0: cy - E.ey - E.tt, x1: cx + E.ex, y1: cy + E.ey + E.tb, flowing };
 }
 
 /* ---------- 形（箱・帯・吹き出しなど） ---------- */

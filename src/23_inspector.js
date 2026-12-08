@@ -189,7 +189,28 @@ function renderClipPanel(box, c) {
     box.append(row('', h('span', { class: 'muted' }, `元の長さ ${fmtTime(m ? m.duration : 0)}・使う長さ ${fmtTime(clipLength(c))}`)));
     box.append(row('音量', ...rangeBox(c.volume, 0, 2, 0.05, live('vol', (x, v) => { x.volume = v; }), v => Math.round(v * 100) + '%')));
   }
-  box.append(row('画面への合わせ方', selectBox([{ value: 'contain', label: '全体を表示（余白あり）' }, { value: 'cover', label: '画面を埋める（はみ出しを切る）' }], c.fit, v => editSel(x => { x.fit = v; }))));
+  box.append(h('h3', {}, '画面への合わせ方'));
+  box.append(row('合わせ方', selectBox(opts(FIT_MODES), c.fit, v => editSel(x => { x.fit = v; }))));
+  box.append(row('拡大', ...rangeBox(c.zoom || 1, 1, 4, 0.01, live('zoom', (x, v) => { x.zoom = r3(v); }), v => Math.round(v * 100) + '%')));
+  box.append(row('横の位置', ...rangeBox(c.panX || 0, -1, 1, 0.01, live('panX', (x, v) => { x.panX = r3(v); }), v => v === 0 ? '中央' : (v < 0 ? '左 ' : '右 ') + Math.round(Math.abs(v) * 100))));
+  box.append(row('縦の位置', ...rangeBox(c.panY || 0, -1, 1, 0.01, live('panY', (x, v) => { x.panY = r3(v); }), v => v === 0 ? '中央' : (v < 0 ? '上 ' : '下 ') + Math.round(Math.abs(v) * 100))));
+  box.append(h('div', { class: 'row-btns' },
+    h('button', { class: 'small', title: '縦の画面に横の動画を置くとき、人物を大きく見せる', onclick: () => editSel(x => { x.fit = 'cover'; x.zoom = 1; x.panX = 0; x.panY = 0; }) }, '縦に切り抜く'),
+    h('button', { class: 'small', onclick: () => editSel(x => { x.fit = 'blur'; x.zoom = 1; x.panX = 0; x.panY = 0; }) }, 'ぼかし背景'),
+    h('button', { class: 'small', onclick: () => editSel(x => { x.zoom = 1; x.panX = 0; x.panY = 0; }) }, '位置を戻す')));
+  if (m && m.kind === 'video') {
+    box.append(h('h3', {}, 'ジェットカット（無音を詰める）'));
+    box.append(h('p', { class: 'muted small' }, 'しゃべっていない所を自動で切って、テンポよく詰めます。テロップとエフェクトも一緒に前へ寄せます。'));
+    box.append(row('無音とみなす音', selectBox([
+      { value: '-48', label: 'とても小さい音だけ（切りすぎない）' }, { value: '-38', label: '小さい音（ふつう）' }, { value: '-30', label: 'やや小さい音（よく切る）' }, { value: '-24', label: '環境音も無音扱い（強め）' }],
+      String(S.jet.threshold), v => { S.jet.threshold = +v; })));
+    box.append(row('切る無音の長さ', selectBox([
+      { value: '0.2', label: '0.2秒以上（かなり詰める）' }, { value: '0.35', label: '0.35秒以上（ふつう）' }, { value: '0.6', label: '0.6秒以上（間を残す）' }, { value: '1', label: '1秒以上（長い間だけ）' }],
+      String(S.jet.minSilence), v => { S.jet.minSilence = +v; })));
+    box.append(h('div', { class: 'row-btns' },
+      h('button', { class: 'accent', onclick: () => jetCut([c.id]) }, '✂ このクリップを詰める'),
+      h('button', { class: 'small', onclick: () => jetCut(S.p.clips.filter(x => { const mm = getMedia(x.media); return mm && mm.kind === 'video'; }).map(x => x.id)) }, '全部の動画を詰める')));
+  }
   const i = S.p.clips.findIndex(x => x.id === c.id);
   box.append(h('div', { class: 'row-btns' },
     h('button', { class: 'small', disabled: i <= 0 || null, onclick: () => editSel((x, p) => { const k = p.clips.indexOf(x); p.clips.splice(k, 1); p.clips.splice(k - 1, 0, x); }) }, '◀ 前へ'),
@@ -234,6 +255,20 @@ function renderSettings(box) {
     h('input', { type: 'number', min: 16, max: 4096, step: 2, value: c.height, onchange: e => commit(pp => { pp.canvas.height = evenDim(e.target.value); }) })));
   box.append(row('フレーム', selectBox(FPS_CHOICES.map(f => ({ value: String(f), label: f + ' fps' })), String(c.fps), v => commit(pp => { pp.canvas.fps = +v; }))));
   box.append(row('背景色', h('input', { type: 'color', value: toHex(c.background), onchange: e => commit(pp => { pp.canvas.background = e.target.value; }) })));
+
+  box.append(h('h3', {}, 'ショート動画'));
+  box.append(row('セーフゾーン', selectBox(opts(SAFE_AREAS), c.safeArea, v => commit(pp => { pp.canvas.safeArea = v; }))));
+  if (c.safeArea !== 'none' && !isPortrait916(p)) box.append(h('p', { class: 'muted small' }, 'セーフゾーンは縦 9:16 の画面のときだけ使われます。'));
+  else if (c.safeArea !== 'none') box.append(h('p', { class: 'muted small' }, 'テロップは自動で緑の破線の内側に収まります。プレビューの「▣ 安全枠」で隠れる所を確認できます（書き出しには入りません）。端末やアプリの版で表示は変わるので目安です。'));
+  const d = projectDuration(p);
+  const lim = SHORT_LIMITS.find(x => d <= x.sec);
+  box.append(row('長さ', h('span', {}, fmtTime(d, 1)), h('span', { class: 'muted' }, lim ? `（${lim.label}以内）` : '（3分を超えています）')));
+  const ul = h('ul', { class: 'warn-list' });
+  box.append(h('div', { class: 'row-btns' },
+    h('button', { class: 'small', onclick: () => { const r = shortCheckList(ul, S.p); if (!r.note && !r.issues.length) toast('はみ出しているテロップはありません', 'ok'); } }, 'はみ出しを確認'),
+    h('button', { class: 'small', disabled: !p.clips.some(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }) || null,
+      onclick: () => jetCut(S.p.clips.filter(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }).map(x => x.id)) }, '✂ 全部の動画の無音を詰める')));
+  box.append(ul);
 
   box.append(h('h3', {}, 'テロップ'));
   box.append(h('div', { class: 'row-btns' },

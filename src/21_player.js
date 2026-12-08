@@ -24,6 +24,7 @@ function drawPreview() {
   const d = projectDuration(p);
   const t = d > 0 ? Math.min(S.t, d - 1e-3) : 0;
   previewBoxes = drawFrame(ctx, p, t, previewVisual, sc, previewTmp, { collectBoxes: true });
+  if (S.showSafe) drawSafeOverlay(ctx, p, sc, previewBoxes);
   // 選んでいるもの（テロップ・範囲エフェクト）の枠
   const f = S.sel && findItem(p, S.sel);
   if (f && !Player.playing) {
@@ -38,6 +39,28 @@ function drawPreview() {
     }
     ctx.restore();
   }
+}
+/** セーフゾーンの確認枠（プレビューだけ。書き出しには描かない）
+ *  赤 = アプリの表示に隠れる所、水色 = テンプレートの境界、緑の破線 = 字幕を置く範囲。はみ出したテロップは赤枠 */
+function drawSafeOverlay(ctx, p, sc, boxes) {
+  const a = SAFE_AREAS[p.canvas.safeArea];
+  if (!a || !a.shape || !isPortrait916(p)) return;
+  const W = p.canvas.width, H = p.canvas.height;
+  const poly = pts => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)); ctx.closePath(); };
+  ctx.save(); ctx.setTransform(sc, 0, 0, sc, 0, 0);
+  ctx.beginPath(); ctx.rect(0, 0, W, H);
+  a.shape.forEach(([x, y], i) => i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)); ctx.closePath();
+  ctx.fillStyle = 'rgba(255,40,40,0.22)'; ctx.fill('evenodd');
+  poly(a.shape); ctx.lineWidth = 3 / sc; ctx.strokeStyle = 'rgba(60,220,255,0.9)'; ctx.stroke();
+  const [rx0, ry0, rx1, ry1] = a.rect;
+  ctx.setLineDash([10 / sc, 7 / sc]); ctx.lineWidth = 2 / sc; ctx.strokeStyle = 'rgba(80,255,120,0.9)';
+  ctx.strokeRect(rx0 * W, ry0 * H, (rx1 - rx0) * W, (ry1 - ry0) * H);
+  ctx.setLineDash([]); ctx.lineWidth = 4 / sc; ctx.strokeStyle = '#ff3030';
+  for (const b of boxes) {
+    if (b.flowing) continue;
+    if (b.x0 < rx0 * W - 1 || b.y0 < ry0 * H - 1 || b.x1 > rx1 * W + 1 || b.y1 > ry1 * H + 1) ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  }
+  ctx.restore();
 }
 function onMediaFrame() { if (!Player.playing) drawPreview(); }
 

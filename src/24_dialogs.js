@@ -77,10 +77,26 @@ function setupAiDialog() {
 
 /* ---------- 書き出し ---------- */
 let exportJob = null;
+/** ショートの確認結果を並べる。項目を押すとそのテロップを選んで、はみ出す時刻へ移動 */
+const measureCtx = (() => { let c = null; return () => (c || (c = document.createElement('canvas'))).getContext('2d'); })();
+function shortCheckList(ul, p, onPick) {
+  ul.innerHTML = '';
+  const note = lengthNote(p);
+  if (note) ul.append(h('li', {}, note));
+  const issues = safeZoneIssues(p, measureCtx());
+  for (const it of issues) {
+    ul.append(h('li', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); if (onPick) onPick(); select(it.id); Player.seek(it.t); } },
+      `${fmtTime(it.t, 1)}「${it.text.slice(0, 16)}${it.text.length > 16 ? '…' : ''}」が${it.side}に ${it.px}px はみ出し（アプリのボタンや説明文に隠れます）`)));
+  }
+  return { note, issues };
+}
+
 function setupExportDialog() {
   $('bExport').onclick = () => {
     const p = S.p, d = projectDuration(p);
     $('exInfo').textContent = `${p.canvas.width}×${p.canvas.height}・${p.canvas.fps}fps・長さ ${fmtTime(d)}`;
+    Player.pause();
+    shortCheckList($('exWarn'), p, () => $('dlgExport').close());
     $('exName').value = (p.title || 'video').replace(/[\\/:*?"<>|]+/g, '_') + '.mp4';
     $('exError').textContent = exportSupported() ? '' : 'このブラウザは書き出し（WebCodecs）に対応していません。Chrome か Edge の新しい版を使ってください。';
     $('exProgress').hidden = true;

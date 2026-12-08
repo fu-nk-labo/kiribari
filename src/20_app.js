@@ -4,7 +4,7 @@
    ============================================================ */
 
 const $ = id => document.getElementById(id);
-const S = { p: newProject(), sel: null, t: 0, zoom: 80, undo: [], redo: [], merge: null, snap: 'edges' };
+const S = { p: newProject(), sel: null, t: 0, zoom: 80, undo: [], redo: [], merge: null, snap: 'edges', showSafe: true, jet: { threshold: -38, minSilence: 0.35 } };
 const LS_KEY = 'kiribari:project';
 const getMedia = id => S.p.media.find(m => m.id === id);
 
@@ -123,14 +123,12 @@ function addMediaToTimeline(p, m, opt = {}) {
     p.audio.push(a);
     return a.id;
   }
-  const c = { id: nextId('c', p.clips), media: m.id, in: 0, out: r3(m.kind === 'image' ? IMAGE_DEFAULT : m.duration), volume: 1, fit: 'contain' };
+  // 画面と素材の縦横比が大きく違う（縦の画面に横の動画など）ときは、ぼかし背景で全体を見せる
+  const ra = m.width && m.height ? (m.width / m.height) / (p.canvas.width / p.canvas.height) : 1;
+  const fit = ra > 1.15 || ra < 1 / 1.15 ? 'blur' : 'cover';
+  const c = { id: nextId('c', p.clips), media: m.id, in: 0, out: r3(m.kind === 'image' ? IMAGE_DEFAULT : m.duration), volume: 1, fit, panX: 0, panY: 0, zoom: 1 };
   const idx = isNum(opt.index) ? clamp(opt.index, 0, p.clips.length) : p.clips.length;
   p.clips.splice(idx, 0, c);
-  if (p.clips.length === 1 && m.kind === 'video' && m.width && m.height && !opt.keepCanvas) {
-    // 最初の動画に画面の形を合わせる（縦長なら縦の画面に）
-    const portrait = m.height > m.width;
-    if (portrait && p.canvas.width > p.canvas.height) { p.canvas.width = 1080; p.canvas.height = 1920; }
-  }
   return c.id;
 }
 
@@ -160,6 +158,34 @@ async function detectBeatsFor(mediaId, quiet) {
   toast(`「${m.name}」BPM ${r.bpm.toFixed(1)} を検出しました${r.confidence < 0.3 ? '（自信は低め。拍の位置は手で直せます）' : ''}`, 'ok');
 }
 
+/** ジェットカット: 映像クリップの無音を切って詰める（1回の「元に戻す」で全部戻る） */
+async function jetCut(ids) {
+  if (!ids.length) return;
+  Player.pause();
+  toast('音を調べています…');
+  const plan = [];
+  for (const id of ids) {
+    const c = S.p.clips.find(x => x.id === id);
+    const m = c && getMedia(c.media);
+    if (!m || m.kind !== 'video' || isMissing(m)) continue;
+    const buf = await decodeMediaAudio(m.id, 22050);
+    if (!buf) { toast(`「${m.name}」は音声が読めないので飛ばしました`, 'warn'); continue; }
+    plan.push({ id, ranges: findSoundRanges(buf, c.in, c.out, S.jet) });
+  }
+  if (!plan.length) return;
+  let removed = 0, pieces = 0, emptied = 0;
+  commit(p => {
+    for (const { id, ranges } of plan) {
+      if (!ranges.length) { emptied++; continue; }
+      const r = applyJetCut(p, id, ranges);
+      removed += r.removed; pieces += r.pieces;
+    }
+  });
+  if (emptied) toast(`${emptied} 個のクリップは全部が無音と判定されたので、そのままにしました（「無音とみなす音」を弱めてください）`, 'warn');
+  if (removed > 0) toast(`無音を ${removed.toFixed(1)} 秒切りました（${pieces} 個に分けました）。長さ ${fmtTime(projectDuration(S.p))}`, 'ok');
+  else if (!emptied) toast('切る無音は見つかりませんでした');
+}
+
 /* ---------- テロップ・エフェクト・クリップの操作 ---------- */
 function addTelopAt(t, opts = {}) {
   const d = projectDuration(S.p);
@@ -168,7 +194,7 @@ function addTelopAt(t, opts = {}) {
   let id;
   commit(p => {
     const prev = S.sel && findItem(p, S.sel);
-    const style = opts.style || (prev && prev.kind === 'telop' ? prev.item.style : 'default');
+    const style = opts.style || (prev && prev.kind === 'telop' ? prev.item.style : (safeRect(p) ? 'short' : 'default'));
     const tl = { id: nextId('t', p.telops), start, end: Math.max(end, start + 0.5), text: opts.text || 'テキスト', style };
     p.telops.push(tl); id = tl.id;
   });

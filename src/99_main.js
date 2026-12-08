@@ -80,6 +80,14 @@ async function boot() {
   $('bPrev').onclick = () => Player.step(-1);
   $('bNext').onclick = () => Player.step(1);
   $('bSplit').onclick = splitAtPlayhead;
+  S.showSafe = localStorage.getItem('kiribari:safe') !== '0';
+  $('bSafe').classList.toggle('on', S.showSafe);
+  $('bSafe').onclick = () => {
+    S.showSafe = !S.showSafe;
+    localStorage.setItem('kiribari:safe', S.showSafe ? '1' : '0');
+    $('bSafe').classList.toggle('on', S.showSafe);
+    drawPreview();
+  };
   $('bAddTelop').onclick = () => addTelopAt(S.t);
   $('bZoomIn').onclick = () => setZoom(S.zoom * 1.4);
   $('bZoomOut').onclick = () => setZoom(S.zoom / 1.4);

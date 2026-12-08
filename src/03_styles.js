@@ -109,10 +109,22 @@ const LOOPS = {
   flicker: { label: 'ネオンのちらつき', apply(s, lt, seed) { if (hash01(Math.floor(lt * 14), seed) < 0.08) s.alpha *= 0.35; } },
   rainbow: { label: '虹色に変わる', apply(s, lt) { s.hue = (lt * 120) % 360; } },
   flow: { label: '右から左へ流れる（コメント）', apply(s, lt, seed, len) { s.flow = len > 0 ? lt / len : 0; } },
+  karaoke: { label: 'カラオケ（読む所に色が付く）', apply(s, lt, seed, len) { s.karaoke = clamp(lt / Math.max(0.1, len * 0.9), 0, 1); } },
 };
 
 const P = (cat, label, o) => Object.assign({ cat, label }, o);
 const STYLE_PRESETS = {
+  // ── ショート（縦動画向け。太く大きく、1行10文字前後） ──
+  short: P('ショート', 'ショート標準', { size: 76, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 14, position: 'lower', animIn: 'pop', animOut: 'none' }),
+  'short-yellow': P('ショート', 'ショート強調・黄', { size: 84, weight: 900, color: '#ffe500', stroke: '#000000', strokeWidth: 15, position: 'lower', animIn: 'pop', animOut: 'none' }),
+  karaoke: P('ショート', 'カラオケ字幕', { size: 72, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 14, accent: '#ffe500', position: 'lower', animIn: 'none', animOut: 'none', loop: 'karaoke' }),
+  'karaoke-pink': P('ショート', 'カラオケ・ピンク', { size: 72, weight: 900, color: '#ffffff', stroke: '#2a0018', strokeWidth: 14, accent: '#ff4fa3', position: 'lower', animIn: 'none', animOut: 'none', loop: 'karaoke' }),
+  hook: P('ショート', '冒頭フック', { size: 92, weight: 900, color: '#111111', shape: 'box', fill: '#ffe500', radius: 10, padding: 22, position: 'upper', animIn: 'impact', rotate: -2 }),
+  'hook-red': P('ショート', 'フック・赤', { size: 92, weight: 900, color: '#ffffff', shape: 'box', fill: '#e60033', radius: 10, padding: 22, position: 'upper', animIn: 'impact', loop: 'pulse' }),
+  'word-pop': P('ショート', '一言ドン', { size: 120, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 18, shadow: 'rgba(0,0,0,0.5)', shadowY: 8, shadowBlur: 10, position: 'center', animIn: 'pop', animOut: 'none' }),
+  'short-band': P('ショート', '字幕帯', { size: 56, weight: 800, color: '#ffffff', shape: 'box', fill: 'rgba(0,0,0,0.62)', radius: 12, padding: 18, position: 'lower', animIn: 'fade' }),
+  'comment-reply': P('ショート', 'コメント返信', { size: 44, weight: 800, color: '#111111', shape: 'chat', fill: '#ffffff', tail: 'bottom-left', padding: 22, position: 'upper', animIn: 'pop' }),
+  'step-num': P('ショート', '手順・番号', { size: 64, weight: 900, color: '#ffffff', shape: 'pill', fill: '#1a5cff', padding: 20, position: 'upper', animIn: 'slide-right' }),
   // ── 基本 ──
   default: P('基本', '標準', { color: '#ffffff', stroke: '#000000', strokeWidth: 10 }),
   yellow: P('基本', '強調・黄', { size: 72, weight: 900, color: '#ffe500', stroke: '#000000', strokeWidth: 12 }),

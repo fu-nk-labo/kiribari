@@ -86,6 +86,12 @@ function renderTimeline() {
   }
   const bpms = p.audio.map(a => getMedia(a.media)).filter(m => m && m.beats).map(m => Math.round(m.beats.bpm));
   $('bpmInfo').textContent = bpms.length ? `BGM ♩=${[...new Set(bpms)].join(' / ')}（緑=表拍・橙=裏拍）` : '';
+  // ショート動画の長さの目安（15秒・30秒・60秒・3分）
+  for (const L of SHORT_LIMITS) {
+    if (L.sec * z >= width) continue;
+    ruler.append(h('div', { class: 'lim' + (dur > L.sec ? ' over' : ''), style: `left:${L.sec * z}px`, title: `ショートの目安: ${L.label}` }, L.sec < 60 ? L.sec + '秒' : L.sec / 60 + '分'));
+    for (const lane of Object.values(lanes)) lane.append(h('div', { class: 'limline', style: `left:${L.sec * z}px` }));
+  }
   // 書き出し範囲の外
   for (const lane of Object.values(lanes)) if (dur > 0) lane.append(h('div', { class: 'beyond', style: `left:${dur * z}px;right:0` }));
 

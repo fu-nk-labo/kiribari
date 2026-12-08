@@ -11,13 +11,37 @@ const IMAGE_DEFAULT = 5;       // 画像を置いたときの長さ（秒）
 const IMAGE_MAX = 3600;
 
 const CANVAS_PRESETS = [
+  { label: '縦 1080×1920（9:16・ショート/リール/TikTok）', w: 1080, h: 1920 },
+  { label: '縦 720×1280（9:16・軽め）', w: 720, h: 1280 },
+  { label: '4:5 1080×1350（フィード）', w: 1080, h: 1350 },
+  { label: '正方形 1080×1080', w: 1080, h: 1080 },
   { label: '横 1920×1080（16:9）', w: 1920, h: 1080 },
   { label: '横 1280×720（16:9）', w: 1280, h: 720 },
   { label: '横 3840×2160（4K）', w: 3840, h: 2160 },
-  { label: '縦 1080×1920（9:16・ショート）', w: 1080, h: 1920 },
-  { label: '縦 720×1280（9:16）', w: 720, h: 1280 },
-  { label: '正方形 1080×1080', w: 1080, h: 1080 },
-  { label: '4:5 1080×1350', w: 1080, h: 1350 },
+];
+
+/* セーフゾーン: 縦動画（9:16）で、アプリのボタン・説明文などに隠れない範囲（画面に対する割合 [左, 上, 右, 下]）
+ * tiktok は 1080×1920 のテンプレートを測った目安（端末・アプリの版によって変わります。公式の数値ではありません）。
+ *  rect  … 字幕・タイトル・顔など大事なものを置く範囲（テンプレートの境界から 32px 以上内側）
+ *  shape … 確認用の枠（テンプレートの境界）。右下はいいね・コメントのボタン列 */
+const SAFE_AREAS = {
+  tiktok: {
+    label: 'TikTok / ショート / リール（目安）',
+    rect: [84 / 1080, 304 / 1920, 808 / 1080, 1536 / 1920],
+    shape: [[51, 269], [1029, 269], [1029, 802], [843, 802], [843, 1572], [51, 1572]].map(([x, y]) => [x / 1080, y / 1920]),
+    inner: [[84, 304], [992, 304], [992, 768], [808, 768], [808, 1536], [84, 1536]].map(([x, y]) => [x / 1080, y / 1920]),
+  },
+  none: { label: '使わない（画面いっぱい）' },
+};
+const isPortrait916 = p => { const r = p.canvas.height / p.canvas.width; return r > 1.7 && r < 1.85; };
+/** テロップを収める範囲（割合）。縦 9:16 でセーフゾーンを使うときだけ。それ以外は null */
+function safeRect(p) {
+  const a = p && p.canvas && SAFE_AREAS[p.canvas.safeArea];
+  return a && a.rect && isPortrait916(p) ? a.rect : null;
+}
+/** ショート動画の長さの目安（秒） */
+const SHORT_LIMITS = [
+  { sec: 15, label: '15秒' }, { sec: 30, label: '30秒' }, { sec: 60, label: '60秒' }, { sec: 180, label: '3分（YouTube ショートの上限）' },
 ];
 const FPS_CHOICES = [24, 25, 30, 50, 60];
 
@@ -26,7 +50,7 @@ function newProject() {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
     title: '無題のプロジェクト',
-    canvas: { width: 1920, height: 1080, fps: 30, background: '#000000' },
+    canvas: { width: 1080, height: 1920, fps: 30, background: '#000000', safeArea: 'tiktok' },
     media: [],
     clips: [],
     audio: [],
@@ -75,6 +99,13 @@ function findItem(p, id) {
   return null;
 }
 
+/** 映像を画面に合わせる方法。縦の画面に横の動画を置くときは blur（ぼかし背景）が定番 */
+const FIT_MODES = {
+  contain: '全体を表示（黒い余白）',
+  blur: '全体を表示＋ぼかし背景',
+  cover: '画面を埋める（はみ出しを切る）',
+};
+
 const evenDim = v => clamp(Math.round(num(v, 1920) / 2) * 2, 16, 4096);
 
 /** 読み込んだ JSON を、安全に使える形に直す。戻り値 { project, warnings } */
@@ -85,10 +116,11 @@ function normalizeProject(raw) {
   const p = newProject();
   if (typeof raw.title === 'string' && raw.title.trim()) p.title = raw.title.trim().slice(0, 200);
   const c = raw.canvas || {};
-  p.canvas.width = evenDim(c.width);
-  p.canvas.height = evenDim(num(c.height, 1080));
+  p.canvas.width = evenDim(num(c.width, 1080));
+  p.canvas.height = evenDim(num(c.height, 1920));
   p.canvas.fps = clamp(Math.round(num(c.fps, 30)), 1, 120);
   p.canvas.background = validColor(c.background) || '#000000';
+  p.canvas.safeArea = c.safeArea in SAFE_AREAS ? c.safeArea : (c.safeArea === undefined && isPortrait916(p) ? 'tiktok' : 'none');
 
   if (raw.styles && typeof raw.styles === 'object') p.styles = normalizeStyles(raw.styles, w);
 
@@ -131,7 +163,9 @@ function normalizeProject(raw) {
     p.clips.push({
       id: uniq(c0.id, 'c', p.clips), media: m.id, in: r3(inT), out: r3(outT),
       volume: clamp(num(c0.volume, 1), 0, 2),
-      fit: ['contain', 'cover'].includes(c0.fit) ? c0.fit : 'contain',
+      fit: FIT_MODES[c0.fit] ? c0.fit : 'contain',
+      panX: r3(clamp(num(c0.panX, 0), -1, 1)), panY: r3(clamp(num(c0.panY, 0), -1, 1)),
+      zoom: r3(clamp(num(c0.zoom, 1), 1, 4)),
     });
   }
   for (const a0 of Array.isArray(raw.audio) ? raw.audio : []) {

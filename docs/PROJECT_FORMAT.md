@@ -8,10 +8,10 @@ KIRIBARI の編集内容はすべて1つの JSON で表せます。「保存」�
   "format": "kiribari-project",
   "version": 1,
   "title": "カレー動画",
-  "canvas": { "width": 1920, "height": 1080, "fps": 30, "background": "#000000" },
+  "canvas": { "width": 1080, "height": 1920, "fps": 30, "background": "#000000", "safeArea": "tiktok" },
   "media":   [ { "id": "m1", "name": "a.mp4", "size": 1234567, "kind": "video", "duration": 12.5, "width": 1920, "height": 1080 },
                { "id": "m2", "name": "bgm.mp3", "size": 345678, "kind": "audio", "duration": 95.2, "beats": { "bpm": 128, "offset": 0.19 } } ],
-  "clips":   [ { "id": "c1", "media": "m1", "in": 2.0, "out": 8.5, "volume": 1, "fit": "contain" } ],
+  "clips":   [ { "id": "c1", "media": "m1", "in": 2.0, "out": 8.5, "volume": 1, "fit": "blur", "zoom": 1, "panX": 0, "panY": 0 } ],
   "audio":   [ { "id": "a1", "media": "m2", "start": 0, "in": 0, "out": 60, "volume": 0.7, "fadeIn": 0, "fadeOut": 1 } ],
   "telops":  [ { "id": "t1", "start": 0.5, "end": 3.0, "text": "今日は\nカレーを作ります", "style": "title" } ],
   "effects": [ { "id": "e1", "type": "impact", "start": 5.0, "end": 5.8, "strength": 1 } ],
@@ -28,6 +28,7 @@ KIRIBARI の編集内容はすべて1つの JSON で表せます。「保存」�
 | `width`, `height` | 出力の大きさ（偶数に丸める。16〜4096） |
 | `fps` | 1秒あたりのコマ数（1〜120） |
 | `background` | 映像がないところの色 |
+| `safeArea` | `tiktok`（既定）= 縦 9:16 のとき、テロップをアプリの表示に隠れない範囲（1080×1920 で左84・上304・右808・下1536 の目安）に自動で収める。`none` = 使わない。9:16 以外の画面では使われない |
 
 ## media（素材）
 
@@ -37,7 +38,7 @@ KIRIBARI の編集内容はすべて1つの JSON で表せます。「保存」�
 ## clips（メインの映像トラック）
 
 並べた順に**隙間なく**再生されます。`in`〜`out` は素材のどこを使うか（画像は `in` = 0、`out` = 表示秒数）。
-`fit` は `contain`（全体を表示）/ `cover`（画面を埋める）。映像があるとき、**動画の長さ = クリップの合計**です。
+`fit` は `contain`（全体を表示）/ `blur`（全体を表示＋ぼかし背景。縦の画面に横の動画を置くとき）/ `cover`（画面を埋める）。`zoom`（1〜4）で拡大、`panX` / `panY`（-1〜1）ではみ出した分のどこを見せるか（-1 = 左・上の端、1 = 右・下の端）。映像があるとき、**動画の長さ = クリップの合計**です。
 
 ## audio（音声トラック）
 
@@ -53,7 +54,7 @@ KIRIBARI の編集内容はすべて1つの JSON で表せます。「保存」�
 | `position` | `bottom` `lower` `center` `upper` `top` `top-left` `top-right` `left` `right` `bottom-left` `bottom-right` |
 | `x`, `y` | 自由な位置（画面に対する割合。0〜1。テロップの中心）。`position` より優先 |
 | `animIn`, `animOut` | 登場・退場: `none` `fade` `pop` `zoom` `impact` `bounce` `slide-up` `slide-down` `slide-left` `slide-right` `typewriter` `wipe` `spin` `blur` `stretch` `flip` |
-| `loop` | 表示中の動き: `none` `float` `pulse` `shake` `tremble` `wobble` `swing` `blink` `flicker` `rainbow` `flow`（右から左へ流れるコメント） |
+| `loop` | 表示中の動き: `none` `float` `pulse` `shake` `tremble` `wobble` `swing` `blink` `flicker` `rainbow` `flow`（右から左へ流れるコメント） `karaoke`（読む所に `accent` の色が付く） |
 | `animDuration` | 登場・退場の長さ（秒。既定 0.35） |
 | スタイルの項目 | 下の「スタイルの項目」をテロップに直接書くと、その1枚だけ上書き |
 

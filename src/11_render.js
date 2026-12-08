@@ -12,11 +12,21 @@ function applyCamera(ctx, p, cam) {
   ctx.translate(-W / 2, -H / 2);
 }
 
-function drawFit(ctx, v, W, H, fit) {
+/** 映像を画面に置く。clip.fit / zoom（拡大）/ panX・panY（-1〜1、はみ出した分のどこを見せるか） */
+function drawFit(ctx, v, W, H, clip, baseFilter) {
   if (!v.w || !v.h) return;
-  const s = fit === 'cover' ? Math.max(W / v.w, H / v.h) : Math.min(W / v.w, H / v.h);
+  const k = Math.min(W, H) / 1080;
+  if (clip.fit === 'blur') {
+    const bs = Math.max(W / v.w, H / v.h) * 1.08, bw = v.w * bs, bh = v.h * bs;
+    ctx.save();
+    ctx.filter = `${baseFilter || ''} blur(${Math.round(36 * k)}px) brightness(0.65)`.trim();
+    ctx.drawImage(v.el, (W - bw) / 2, (H - bh) / 2, bw, bh);
+    ctx.restore();
+  }
+  const s = (clip.fit === 'cover' ? Math.max(W / v.w, H / v.h) : Math.min(W / v.w, H / v.h)) * (clip.zoom || 1);
   const dw = v.w * s, dh = v.h * s;
-  ctx.drawImage(v.el, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  const x = (W - dw) / 2 * (1 + (clip.panX || 0)), y = (H - dh) / 2 * (1 + (clip.panY || 0));
+  ctx.drawImage(v.el, x, y, dw, dh);
 }
 
 function drawFrame(ctx, p, t, getVisual, scale, tmpCanvas, opts = {}) {
@@ -35,7 +45,7 @@ function drawFrame(ctx, p, t, getVisual, scale, tmpCanvas, opts = {}) {
     applyCamera(ctx, p, cam);
     const f = contentFilterAt(p, t);
     if (f) ctx.filter = f;
-    if (v && v.el) drawFit(ctx, v, W, H, L.clip.fit);
+    if (v && v.el) drawFit(ctx, v, W, H, L.clip, f);
     else if (v && v.missing) {
       ctx.fillStyle = '#26262c'; ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#ff8a8a'; ctx.font = `700 ${Math.round(Math.min(W, H) / 22)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -50,7 +60,7 @@ function drawFrame(ctx, p, t, getVisual, scale, tmpCanvas, opts = {}) {
   applyCamera(ctx, p, cam);
   for (const tl of p.telops) {
     if (t >= tl.start && t < tl.end) {
-      const b = drawTelop(ctx, p, tl, t);
+      const b = drawTelop(ctx, p, tl, t, undefined, cam);
       if (b && opts.collectBoxes) boxes.push(Object.assign({ id: tl.id }, b));
     }
   }

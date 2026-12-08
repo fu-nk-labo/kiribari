@@ -32,6 +32,7 @@ input[type=color] { width: 34px; height: 26px; padding: 0 2px; border: 1px solid
 input[type=range] { accent-color: var(--accent); }
 kbd { background: #2b2e36; border: 1px solid #444a56; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 11px; }
 .muted { color: var(--muted); }
+p.small { font-size: 12px; margin: 2px 0 8px; line-height: 1.5; }
 .error { color: var(--err); white-space: pre-wrap; }
 .grow { flex: 1; }
 .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
@@ -90,6 +91,9 @@ body.dragging #dropCover { display: flex; }
 #tlInner { position: relative; min-width: 100%; }
 #ruler { height: 24px; position: relative; border-bottom: 1px solid var(--line); background: #191b20; cursor: ew-resize; user-select: none; }
 #ruler .tk { position: absolute; top: 0; height: 100%; border-left: 1px solid #3a3f4a; font-size: 10px; color: var(--muted); padding-left: 3px; }
+#ruler .lim { position: absolute; top: 0; height: 100%; border-left: 2px solid #4fb3ff; font-size: 10px; font-weight: 700; color: #8fd0ff; padding: 0 3px; background: rgba(20,40,60,.85); z-index: 1; pointer-events: none; }
+#ruler .lim.over { border-color: #ff8a3d; color: #ffc08a; background: rgba(60,30,10,.85); }
+.limline { position: absolute; top: 0; bottom: 0; border-left: 1px dashed rgba(79,179,255,.45); pointer-events: none; }
 #ruler .tk.minor { height: 30%; top: 70%; border-color: #2c3038; }
 .lane { position: relative; height: 34px; border-bottom: 1px solid #23262d; }
 .lane.over { background: rgba(47, 140, 255, .08); }
@@ -162,12 +166,13 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
 .toast.warn { border-left-color: var(--warn); } .toast.err { border-left-color: var(--err); } .toast.ok { border-left-color: var(--ok); }
 @keyframes tin { from { transform: translateY(8px); opacity: 0; } }
 @media (max-width: 1100px) { #work { grid-template-columns: 180px minmax(0, 1fr) 290px; } .acts .sep { display: none; } }
+.warn-list a { color: inherit; text-decoration: underline dotted; }
 
 </style>
 </head>
 <body>
 <header id="top">
-  <div class="brand"><b>KIRIBARI</b><span class="jp">切り貼り</span><span class="ver">v0.1.0</span></div>
+  <div class="brand"><b>KIRIBARI</b><span class="jp">切り貼り</span><span class="ver">v0.2.0</span></div>
   <input id="projTitle" class="title-input" spellcheck="false" title="プロジェクト名">
   <div class="acts">
     <button id="bNew" title="新しいプロジェクト">新規</button>
@@ -203,6 +208,7 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
       <button id="bNext" title="1コマ進む（→）">▶|</button>
       <span id="tc">0:00.00 / 0:00.00</span>
       <span class="grow"></span>
+      <button id="bSafe" title="TikTok などのボタンに隠れる所を表示（確認用・書き出しには入りません）">▣ 安全枠</button>
       <button id="bSplit" title="再生位置で分割（S）">✂ 分割</button>
       <button id="bAddTelop" title="再生位置にテロップを追加（T）">＋ テロップ</button>
       <select id="selAddEffect" title="再生位置にエフェクトを追加"></select>
@@ -295,6 +301,7 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
     <label class="row"><span class="lab">画質</span>
       <select id="exQuality"><option value="light">軽め</option><option value="normal" selected>標準</option><option value="high">高画質</option></select></label>
     <label class="row"><span class="lab">ファイル名</span><input id="exName" type="text"></label>
+    <ul id="exWarn" class="warn-list"></ul>
     <div id="exProgress" hidden><progress id="exBar" max="1" value="0"></progress><p id="exText" class="muted"></p></div>
     <p id="exError" class="error"></p>
     <p class="muted">すべてこのブラウザの中で処理します。書き出し中はこのタブを開いたままにしてください。</p>
@@ -311,13 +318,14 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
     <div class="help">
       <h3>基本の流れ</h3>
       <ol>
-        <li>動画・画像・BGM を左の「素材」かこの画面にドラッグ＆ドロップ（自動でタイムラインに並びます）。</li>
+        <li>動画・画像・BGM を左の「素材」かこの画面にドラッグ＆ドロップ（自動でタイムラインに並びます）。画面は縦 9:16 で、横の動画はぼかし背景付きで置かれます（映像クリップを選ぶと「縦に切り抜く」・拡大・位置を変えられます）。</li>
+        <li>しゃべり動画は、映像クリップを選んで「✂ このクリップを詰める」で無音を自動カット（ジェットカット）。</li>
         <li>映像クリップの端をドラッグして長さを調整、真ん中をドラッグして順番を入れ替え。再生位置で <kbd>S</kbd> を押すと分割。</li>
-        <li><kbd>T</kbd> でテロップを追加。右のパネルで文字を入れ、約60種のスタイル（吹き出し・炎・キラキラ・ネオン…）から選ぶ。プレビューのテロップはドラッグで動かせます。</li>
+        <li><kbd>T</kbd> でテロップを追加。右のパネルで文字を入れ、約70種のスタイル（ショート・カラオケ・吹き出し・炎・キラキラ・ネオン…）から選ぶ。テロップは TikTok などのボタンに隠れない範囲（セーフゾーン）に自動で収まります。「▣ 安全枠」で隠れる所を確認できます（書き出しには入りません）。</li>
         <li>上の「エフェクト」から手ブレ・衝撃（カーン）・ブラー・モザイク・キラキラ・炎・集中線などを追加。モザイク/ブラーはプレビューをドラッグして範囲を指定。</li>
         <li>BGM を入れると拍（BPM）を自動で検出。吸着を「裏拍」にすると、テロップを裏拍にピタッと置けます。</li>
         <li>「✦ AIでテロップ」で、文字起こしや台本からテロップと演出を AI に作らせて読み込めます。</li>
-        <li>「MP4 書き出し」で完成。プロジェクトは自動でこのブラウザに保存されます（「保存」で .json にも）。</li>
+        <li>「MP4 書き出し」で完成（書き出し前に、はみ出しと長さを確認します）。プロジェクトは自動でこのブラウザに保存されます（「保存」で .json にも）。</li>
       </ol>
       <h3>キー操作</h3>
       <table>
@@ -340,7 +348,7 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
 /* KIRIBARI 切り貼り — 01_util.js: どこからでも使う小さな関数 */
 
 const APP_NAME = 'KIRIBARI';
-const APP_VERSION = '0.1.0';
+const APP_VERSION = '0.2.0';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const r3 = v => Math.round(v * 1000) / 1000;
@@ -463,13 +471,37 @@ const IMAGE_DEFAULT = 5;       // 画像を置いたときの長さ（秒）
 const IMAGE_MAX = 3600;
 
 const CANVAS_PRESETS = [
+  { label: '縦 1080×1920（9:16・ショート/リール/TikTok）', w: 1080, h: 1920 },
+  { label: '縦 720×1280（9:16・軽め）', w: 720, h: 1280 },
+  { label: '4:5 1080×1350（フィード）', w: 1080, h: 1350 },
+  { label: '正方形 1080×1080', w: 1080, h: 1080 },
   { label: '横 1920×1080（16:9）', w: 1920, h: 1080 },
   { label: '横 1280×720（16:9）', w: 1280, h: 720 },
   { label: '横 3840×2160（4K）', w: 3840, h: 2160 },
-  { label: '縦 1080×1920（9:16・ショート）', w: 1080, h: 1920 },
-  { label: '縦 720×1280（9:16）', w: 720, h: 1280 },
-  { label: '正方形 1080×1080', w: 1080, h: 1080 },
-  { label: '4:5 1080×1350', w: 1080, h: 1350 },
+];
+
+/* セーフゾーン: 縦動画（9:16）で、アプリのボタン・説明文などに隠れない範囲（画面に対する割合 [左, 上, 右, 下]）
+ * tiktok は 1080×1920 のテンプレートを測った目安（端末・アプリの版によって変わります。公式の数値ではありません）。
+ *  rect  … 字幕・タイトル・顔など大事なものを置く範囲（テンプレートの境界から 32px 以上内側）
+ *  shape … 確認用の枠（テンプレートの境界）。右下はいいね・コメントのボタン列 */
+const SAFE_AREAS = {
+  tiktok: {
+    label: 'TikTok / ショート / リール（目安）',
+    rect: [84 / 1080, 304 / 1920, 808 / 1080, 1536 / 1920],
+    shape: [[51, 269], [1029, 269], [1029, 802], [843, 802], [843, 1572], [51, 1572]].map(([x, y]) => [x / 1080, y / 1920]),
+    inner: [[84, 304], [992, 304], [992, 768], [808, 768], [808, 1536], [84, 1536]].map(([x, y]) => [x / 1080, y / 1920]),
+  },
+  none: { label: '使わない（画面いっぱい）' },
+};
+const isPortrait916 = p => { const r = p.canvas.height / p.canvas.width; return r > 1.7 && r < 1.85; };
+/** テロップを収める範囲（割合）。縦 9:16 でセーフゾーンを使うときだけ。それ以外は null */
+function safeRect(p) {
+  const a = p && p.canvas && SAFE_AREAS[p.canvas.safeArea];
+  return a && a.rect && isPortrait916(p) ? a.rect : null;
+}
+/** ショート動画の長さの目安（秒） */
+const SHORT_LIMITS = [
+  { sec: 15, label: '15秒' }, { sec: 30, label: '30秒' }, { sec: 60, label: '60秒' }, { sec: 180, label: '3分（YouTube ショートの上限）' },
 ];
 const FPS_CHOICES = [24, 25, 30, 50, 60];
 
@@ -478,7 +510,7 @@ function newProject() {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
     title: '無題のプロジェクト',
-    canvas: { width: 1920, height: 1080, fps: 30, background: '#000000' },
+    canvas: { width: 1080, height: 1920, fps: 30, background: '#000000', safeArea: 'tiktok' },
     media: [],
     clips: [],
     audio: [],
@@ -527,6 +559,13 @@ function findItem(p, id) {
   return null;
 }
 
+/** 映像を画面に合わせる方法。縦の画面に横の動画を置くときは blur（ぼかし背景）が定番 */
+const FIT_MODES = {
+  contain: '全体を表示（黒い余白）',
+  blur: '全体を表示＋ぼかし背景',
+  cover: '画面を埋める（はみ出しを切る）',
+};
+
 const evenDim = v => clamp(Math.round(num(v, 1920) / 2) * 2, 16, 4096);
 
 /** 読み込んだ JSON を、安全に使える形に直す。戻り値 { project, warnings } */
@@ -537,10 +576,11 @@ function normalizeProject(raw) {
   const p = newProject();
   if (typeof raw.title === 'string' && raw.title.trim()) p.title = raw.title.trim().slice(0, 200);
   const c = raw.canvas || {};
-  p.canvas.width = evenDim(c.width);
-  p.canvas.height = evenDim(num(c.height, 1080));
+  p.canvas.width = evenDim(num(c.width, 1080));
+  p.canvas.height = evenDim(num(c.height, 1920));
   p.canvas.fps = clamp(Math.round(num(c.fps, 30)), 1, 120);
   p.canvas.background = validColor(c.background) || '#000000';
+  p.canvas.safeArea = c.safeArea in SAFE_AREAS ? c.safeArea : (c.safeArea === undefined && isPortrait916(p) ? 'tiktok' : 'none');
 
   if (raw.styles && typeof raw.styles === 'object') p.styles = normalizeStyles(raw.styles, w);
 
@@ -583,7 +623,9 @@ function normalizeProject(raw) {
     p.clips.push({
       id: uniq(c0.id, 'c', p.clips), media: m.id, in: r3(inT), out: r3(outT),
       volume: clamp(num(c0.volume, 1), 0, 2),
-      fit: ['contain', 'cover'].includes(c0.fit) ? c0.fit : 'contain',
+      fit: FIT_MODES[c0.fit] ? c0.fit : 'contain',
+      panX: r3(clamp(num(c0.panX, 0), -1, 1)), panY: r3(clamp(num(c0.panY, 0), -1, 1)),
+      zoom: r3(clamp(num(c0.zoom, 1), 1, 4)),
     });
   }
   for (const a0 of Array.isArray(raw.audio) ? raw.audio : []) {
@@ -722,10 +764,22 @@ const LOOPS = {
   flicker: { label: 'ネオンのちらつき', apply(s, lt, seed) { if (hash01(Math.floor(lt * 14), seed) < 0.08) s.alpha *= 0.35; } },
   rainbow: { label: '虹色に変わる', apply(s, lt) { s.hue = (lt * 120) % 360; } },
   flow: { label: '右から左へ流れる（コメント）', apply(s, lt, seed, len) { s.flow = len > 0 ? lt / len : 0; } },
+  karaoke: { label: 'カラオケ（読む所に色が付く）', apply(s, lt, seed, len) { s.karaoke = clamp(lt / Math.max(0.1, len * 0.9), 0, 1); } },
 };
 
 const P = (cat, label, o) => Object.assign({ cat, label }, o);
 const STYLE_PRESETS = {
+  // ── ショート（縦動画向け。太く大きく、1行10文字前後） ──
+  short: P('ショート', 'ショート標準', { size: 76, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 14, position: 'lower', animIn: 'pop', animOut: 'none' }),
+  'short-yellow': P('ショート', 'ショート強調・黄', { size: 84, weight: 900, color: '#ffe500', stroke: '#000000', strokeWidth: 15, position: 'lower', animIn: 'pop', animOut: 'none' }),
+  karaoke: P('ショート', 'カラオケ字幕', { size: 72, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 14, accent: '#ffe500', position: 'lower', animIn: 'none', animOut: 'none', loop: 'karaoke' }),
+  'karaoke-pink': P('ショート', 'カラオケ・ピンク', { size: 72, weight: 900, color: '#ffffff', stroke: '#2a0018', strokeWidth: 14, accent: '#ff4fa3', position: 'lower', animIn: 'none', animOut: 'none', loop: 'karaoke' }),
+  hook: P('ショート', '冒頭フック', { size: 92, weight: 900, color: '#111111', shape: 'box', fill: '#ffe500', radius: 10, padding: 22, position: 'upper', animIn: 'impact', rotate: -2 }),
+  'hook-red': P('ショート', 'フック・赤', { size: 92, weight: 900, color: '#ffffff', shape: 'box', fill: '#e60033', radius: 10, padding: 22, position: 'upper', animIn: 'impact', loop: 'pulse' }),
+  'word-pop': P('ショート', '一言ドン', { size: 120, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 18, shadow: 'rgba(0,0,0,0.5)', shadowY: 8, shadowBlur: 10, position: 'center', animIn: 'pop', animOut: 'none' }),
+  'short-band': P('ショート', '字幕帯', { size: 56, weight: 800, color: '#ffffff', shape: 'box', fill: 'rgba(0,0,0,0.62)', radius: 12, padding: 18, position: 'lower', animIn: 'fade' }),
+  'comment-reply': P('ショート', 'コメント返信', { size: 44, weight: 800, color: '#111111', shape: 'chat', fill: '#ffffff', tail: 'bottom-left', padding: 22, position: 'upper', animIn: 'pop' }),
+  'step-num': P('ショート', '手順・番号', { size: 64, weight: 900, color: '#ffffff', shape: 'pill', fill: '#1a5cff', padding: 20, position: 'upper', animIn: 'slide-right' }),
   // ── 基本 ──
   default: P('基本', '標準', { color: '#ffffff', stroke: '#000000', strokeWidth: 10 }),
   yellow: P('基本', '強調・黄', { size: 72, weight: 900, color: '#ffe500', stroke: '#000000', strokeWidth: 12 }),
@@ -915,7 +969,7 @@ function wrapText(ctx, text, maxW) {
 
 /** テロップの時刻 t での動きの状態 */
 function telopMotion(telop, st, t) {
-  const s = { alpha: 1, scale: 1, sx: 1, sy: 1, dx: 0, dy: 0, dxPx: 0, dyPx: 0, rot: 0, reveal: 1, wipe: 1, blur: 0, shake: 0, hue: null, flow: null };
+  const s = { alpha: 1, scale: 1, sx: 1, sy: 1, dx: 0, dy: 0, dxPx: 0, dyPx: 0, rot: 0, reveal: 1, wipe: 1, blur: 0, shake: 0, hue: null, flow: null, karaoke: null };
   const len = telop.end - telop.start;
   const lt = t - telop.start;
   const aIn = ANIMATIONS[st.animIn] || ANIMATIONS.none;
@@ -949,7 +1003,7 @@ function textFill(ctx, st, s, x0, y0, w, h) {
  * テロップを描く。ctx はプロジェクトの座標（幅 W × 高さ H）で描ける状態にしておく。
  * 戻り値: 描いた範囲（エディタで選択枠を出すため）
  */
-function drawTelop(ctx, p, telop, t, kOverride) {
+function drawTelop(ctx, p, telop, t, kOverride, cam) {
   const W = p.canvas.width, H = p.canvas.height, k = kOverride || Math.min(W, H) / 1080;
   const st = resolveTelop(p, telop);
   const s = telopMotion(telop, st, t);
@@ -962,7 +1016,20 @@ function drawTelop(ctx, p, telop, t, kOverride) {
   ctx.textBaseline = 'middle';
   const pad = st.shape === 'none' ? 0 : st.padding * k;
   const flowing = s.flow != null;
-  const maxW = flowing ? 1e9 : W * 0.9 - pad * 2;
+  // セーフゾーン（縦動画で、アプリの表示に重ならない範囲）。あればその中に収める
+  const sr = safeRect(p);
+  const A = sr ? { x0: sr[0] * W, y0: sr[1] * H, x1: sr[2] * W, y1: sr[3] * H } : { x0: 0, y0: 0, x1: W, y1: H };
+  if (sr && cam && (cam.dx || cam.dy || cam.rot || cam.scale !== 1)) {
+    // 手ブレ・ズームなどで画面ごと動くときも、動いた後にセーフゾーンへ収まるよう範囲を内側へ
+    const sk = Math.max(1e-3, cam.scale), r = Math.abs(Math.sin((cam.rot || 0) * Math.PI / 180));
+    const mx = r * Math.max(Math.abs(A.y0 - H / 2), Math.abs(A.y1 - H / 2)), my = r * Math.max(Math.abs(A.x0 - W / 2), Math.abs(A.x1 - W / 2));
+    A.x0 = W / 2 + (A.x0 - W / 2 - cam.dx + mx) / sk; A.x1 = W / 2 + (A.x1 - W / 2 - cam.dx - mx) / sk;
+    A.y0 = H / 2 + (A.y0 - H / 2 - cam.dy + my) / sk; A.y1 = H / 2 + (A.y1 - H / 2 - cam.dy - my) / sk;
+    if (A.x1 - A.x0 < 40) A.x0 = A.x1 = (A.x0 + A.x1) / 2;
+    if (A.y1 - A.y0 < 40) A.y0 = A.y1 = (A.y0 + A.y1) / 2;
+  }
+  const edge = (Math.max(st.strokeWidth / 2, 0) + st.outerStrokeWidth + (st.borderWidth || 0) + (st.glow ? st.glowSize * 0.3 : 0)) * k;
+  const maxW = flowing ? 1e9 : (sr ? (A.x1 - A.x0) : W * 0.9) - pad * 2 - edge * 2;
   const total = Array.from(telop.text.replace(/\r?\n/g, '')).length;
   let lines = wrapText(ctx, telop.text, maxW);
   if (s.reveal < 1) {
@@ -976,16 +1043,34 @@ function drawTelop(ctx, p, telop, t, kOverride) {
 
   const pos = POSITIONS[st.position] || POSITIONS.bottom;
   const align = st.align || pos.align || 'center';
-  const px = isNum(telop.x) ? telop.x : pos.x, py = isNum(telop.y) ? telop.y : pos.y;
+  const custom = isNum(telop.x) && isNum(telop.y);
+  // 決まった位置は、セーフゾーンがあればその中の割合として置く
+  const ax = custom ? telop.x * W : sr ? lerp(A.x0, A.x1, pos.x) : pos.x * W;
+  const ay = custom ? telop.y * H : sr ? lerp(A.y0, A.y1, pos.y) : pos.y * H;
   // かたまりの中心
-  let cx = align === 'left' ? px * W + bw / 2 + pad : align === 'right' ? px * W - bw / 2 - pad : px * W;
-  let cy = py * H;
-  if (!isNum(telop.y)) {
-    const half = bh / 2 + pad + (st.tail !== 'none' && st.shape !== 'none' ? size * 0.6 : 0);
-    cy = clamp(cy, H * 0.03 + half, H * 0.97 - half);
-  }
-  if (flowing) cx = lerp(W + bw / 2 + pad + 20 * k, -bw / 2 - pad - 20 * k, s.flow);
+  let cx = align === 'left' ? ax + bw / 2 + pad : align === 'right' ? ax - bw / 2 - pad : ax;
+  let cy = ay;
+  const tailH = st.tail !== 'none' && st.shape !== 'none' ? size * 0.9 : 0;
+  const halfW = bw / 2 + pad + edge, halfH = bh / 2 + pad + edge;
+  if (!sr && !custom) cy = clamp(cy, H * 0.03 + halfH + tailH / 2, H * 0.97 - halfH - tailH / 2);
+  if (flowing) cx = lerp(A.x1 + halfW + 20 * k, A.x0 - halfW - 20 * k, s.flow);
   cx += s.dx * W + s.dxPx * k; cy += s.dy * H + s.dyPx * k;
+  // 実際に見える範囲（拡大・回転・しっぽ込み）の半分の大きさ
+  const rad = ((st.rotate || 0) + s.rot) * Math.PI / 180, ca = Math.abs(Math.cos(rad)), sa = Math.abs(Math.sin(rad));
+  const extent = () => {
+    const hw = halfW * s.scale * s.sx, hh = halfH * s.scale * s.sy;
+    return { ex: ca * hw + sa * hh, ey: sa * hw + ca * hh,
+      tb: (st.tail.startsWith('bottom') ? tailH : 0) * s.scale * s.sy, tt: (st.tail.startsWith('top') ? tailH : 0) * s.scale * s.sy };
+  };
+  let E = extent();
+  if (sr && !flowing) {
+    // セーフゾーンの中に、登場・退場・動きのどのコマでも収める（入りきらないときだけ少し縮める）
+    const fit = Math.min(1, (A.x1 - A.x0) / (2 * E.ex), (A.y1 - A.y0) / (2 * E.ey + E.tb + E.tt));
+    if (fit < 1) { s.scale *= fit * 0.999; E = extent(); }
+    cx = clamp(cx, A.x0 + E.ex, A.x1 - E.ex);
+    cy = clamp(cy, A.y0 + E.ey + E.tt, A.y1 - E.ey - E.tb);
+  } else if (sr) cy = clamp(cy, A.y0 + E.ey + E.tt, A.y1 - E.ey - E.tb);
+  if (sr && flowing) { ctx.beginPath(); ctx.rect(A.x0, A.y0, A.x1 - A.x0, A.y1 - A.y0); ctx.clip(); }
 
   ctx.globalAlpha *= s.alpha;
   ctx.translate(cx, cy);
@@ -1011,7 +1096,10 @@ function drawTelop(ctx, p, telop, t, kOverride) {
     const g = noise1(lt * 12, seed) * 6 * k + 3 * k;
     passes.push({ dx: -g, color: 'rgba(0,255,255,0.85)' }, { dx: g, color: 'rgba(255,0,80,0.85)' });
   }
+  let karaLeft = s.karaoke != null ? Math.floor(total * s.karaoke + 1e-6) : 0;
   lines.forEach((line, i) => {
+    const karaHere = Math.min(Array.from(line).length, Math.max(0, karaLeft));
+    karaLeft -= Array.from(line).length;
     if (!line) return;
     const x = lineX(i), y = -bh / 2 + lh * (i + 0.5);
     if (st.depth) {
@@ -1038,6 +1126,13 @@ function drawTelop(ctx, p, telop, t, kOverride) {
     if (st.shadow && st.shadowBlur > 0) { ctx.shadowColor = st.shadow; ctx.shadowBlur = st.shadowBlur * k; ctx.shadowOffsetX = st.shadowX * k; ctx.shadowOffsetY = st.shadowY * k; }
     ctx.fillStyle = fill; ctx.fillText(line, x, y);
     ctx.restore();
+    if (s.karaoke != null && karaHere > 0) {
+      // カラオケ: 読み上げ済みの部分を差し色で塗る
+      const wpart = ctx.measureText(Array.from(line).slice(0, karaHere).join('')).width;
+      ctx.save(); ctx.beginPath(); ctx.rect(x - 20 * k, y - lh, wpart + 20 * k, lh * 2); ctx.clip();
+      if (st.stroke && st.strokeWidth) { ctx.lineWidth = st.strokeWidth * k; ctx.strokeStyle = st.stroke; ctx.strokeText(line, x, y); }
+      ctx.fillStyle = st.accent || '#ffe500'; ctx.fillText(line, x, y); ctx.restore();
+    }
     if (st.glitch && hash01(Math.floor(lt * 10), seed) < 0.3) {
       const sliceY = y + (hash01(Math.floor(lt * 10), seed + 1) - 0.5) * lh * 0.6, sh = lh * 0.15;
       ctx.save(); ctx.beginPath(); ctx.rect(x - 50 * k, sliceY, widths[i] + 100 * k, sh); ctx.clip();
@@ -1046,7 +1141,7 @@ function drawTelop(ctx, p, telop, t, kOverride) {
   });
   if (st.deco !== 'none') drawDeco(ctx, st, box, lt, k, seed, 'front');
   ctx.restore();
-  return { cx, cy, w: box.w, h: box.h };
+  return { cx, cy, w: box.w, h: box.h, x0: cx - E.ex, y0: cy - E.ey - E.tt, x1: cx + E.ex, y1: cy + E.ey + E.tb, flowing };
 }
 
 /* ---------- 形（箱・帯・吹き出しなど） ---------- */
@@ -1779,10 +1874,16 @@ function buildAiPrompt(p, request, opts = {}) {
   if (mode === 'replace') L.push('- この返事で、今あるテロップとエフェクトはすべて置き換わります。必要なものは全部入れてください。');
   else L.push('- この返事は、今あるテロップとエフェクトに追加されます。新しく足すものだけを書いてください。');
   L.push(`- 時間は秒（小数OK）。動画の長さは ${dur.toFixed(2)} 秒なので、0〜${dur.toFixed(2)} の中に収めてください。`);
-  L.push('- 1枚のテロップは読める長さに（目安: 1行16〜20文字、2行まで）。長い文は分けて、時間を区切ってください。改行は \\n。');
+  const vertical = isPortrait916(p);
+  if (vertical) L.push('- 縦のショート動画です。1枚のテロップは 1行10〜12文字・2行まで。長い文は意味の切れ目で分けて、時間を区切ってください（小さくして詰め込まない）。改行は \\n。');
+  else L.push('- 1枚のテロップは読める長さに（目安: 1行16〜20文字、2行まで）。長い文は分けて、時間を区切ってください。改行は \\n。');
   L.push('- 表示時間は 1秒あたり 6〜8文字 が読める速さです。短くても 0.8秒 以上にしてください。');
   L.push('- 同じ時間に2枚以上出すときは position を変えて重ならないようにしてください。');
   L.push('- 強調・ツッコミ・効果音（例: カーン！ ドーン キラーン）には、演出系のスタイルやエフェクトを使うと効果的です。使いすぎず、ここぞという所に。');
+  if (vertical) {
+    L.push('- ショート動画のコツ: 最初の1〜2秒に、続きを見たくなる一言（"hook" / "hook-red" スタイル）を置く。話し言葉の字幕は "short" か "karaoke"（読む所に色が付く）、大事な一語は "word-pop"。');
+    if (safeRect(p)) L.push('- 画面の上下と右下（いいね・コメントのボタン）はアプリの表示に隠れます。テロップは KIRIBARI が自動で安全な範囲に収めるので、"x" と "y" はなるべく使わず "position" で指定してください（"right" や "bottom-right" は避ける）。');
+  }
   L.push('');
   L.push('## telops の項目');
   L.push('- "start", "end": 表示する時間（秒） ／ "text": 文字（必須）');
@@ -1923,6 +2024,90 @@ function applyAiReply(p, data, mode) {
   np.telops.sort((a, b) => a.start - b.start);
   np.effects.sort((a, b) => a.start - b.start);
   return { project: np, telops: newT.length, effects: newE.length, warnings: w };
+}
+
+/* ---- 09_cuts.js ---- */
+/* 09_cuts.js — ジェットカット（無音のところを自動で切って詰める） */
+
+const JETCUT_DEFAULT = { threshold: -38, minSilence: 0.35, pad: 0.08, minKeep: 0.15 };
+
+/**
+ * AudioBuffer の from〜to 秒のうち、声や音がある範囲を返す: [[start, end], ...]（素材の秒）
+ * threshold: これより小さい音（dBFS）は無音、minSilence: これより短い無音は切らない、pad: 切り口に残す余白
+ */
+function findSoundRanges(buf, from, to, opt = {}) {
+  const o = Object.assign({}, JETCUT_DEFAULT, opt);
+  const sr = buf.sampleRate, hop = Math.round(sr * 0.01);
+  const chs = [];
+  for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) chs.push(buf.getChannelData(c));
+  const i0 = Math.max(0, Math.floor(from * sr)), i1 = Math.min(buf.length, Math.floor(to * sr));
+  const n = Math.max(0, Math.floor((i1 - i0) / hop));
+  const loud = new Uint8Array(n);
+  const th = Math.pow(10, o.threshold / 20);
+  for (let f = 0; f < n; f++) {
+    let sum = 0;
+    for (let i = i0 + f * hop, e = i + hop; i < e; i++) { let x = 0; for (const ch of chs) x += ch[i]; x /= chs.length; sum += x * x; }
+    loud[f] = Math.sqrt(sum / hop) >= th ? 1 : 0;
+  }
+  // 無音の区間（minSilence 以上）を探す
+  const minF = Math.round(o.minSilence / 0.01);
+  const silences = [];
+  for (let f = 0; f < n;) {
+    if (loud[f]) { f++; continue; }
+    let g = f;
+    while (g < n && !loud[g]) g++;
+    if (g - f >= minF) silences.push([f, g]);
+    f = g;
+  }
+  // 残す範囲 = 無音のすき間（前後に pad を足す）
+  const keep = [];
+  let cur = 0;
+  for (const [a, b] of silences) { if (a > cur) keep.push([cur, a]); cur = b; }
+  if (cur < n) keep.push([cur, n]);
+  const out = [];
+  for (const [a, b] of keep) {
+    const s = Math.max(from, from + a * 0.01 - o.pad), e = Math.min(to, from + b * 0.01 + o.pad);
+    if (e - s < o.minKeep) continue;
+    const last = out[out.length - 1];
+    if (last && s <= last[1] + 0.02) last[1] = Math.max(last[1], e);
+    else out.push([s, e]);
+  }
+  return out.map(([s, e]) => [r3(s), r3(e)]);
+}
+
+/**
+ * クリップを「音がある範囲」だけに分けて詰める。後ろのテロップ・エフェクトも一緒に前へ寄せる。
+ * 戻り値: { removed: 削った秒, pieces: 分けた数 }
+ */
+function applyJetCut(p, clipId, ranges) {
+  const idx = p.clips.findIndex(c => c.id === clipId);
+  if (idx < 0 || !ranges.length) return { removed: 0, pieces: 0 };
+  const clip = p.clips[idx];
+  const Ls = layoutClips(p)[idx].start;
+  // タイムライン上で消える区間
+  const gone = [];
+  let cur = clip.in;
+  for (const [s, e] of ranges) { if (s > cur + 1e-4) gone.push([Ls + cur - clip.in, Ls + s - clip.in]); cur = e; }
+  if (clip.out > cur + 1e-4) gone.push([Ls + cur - clip.in, Ls + clip.out - clip.in]);
+  const removed = gone.reduce((a, [s, e]) => a + (e - s), 0);
+  if (removed < 0.01) return { removed: 0, pieces: 1 };
+  const map = t => {
+    let d = 0;
+    for (const [s, e] of gone) { if (t >= e) d += e - s; else if (t > s) d += t - s; }
+    return r3(t - d);
+  };
+  const pieces = ranges.map((r, i) => Object.assign({}, clip, { id: i === 0 ? clip.id : nextId('c', p.clips, [{ id: clip.id }]), in: r[0], out: r[1] }));
+  // id がかぶらないように順に付け直す
+  for (let i = 1; i < pieces.length; i++) pieces[i].id = nextId('c', p.clips, pieces.slice(0, i));
+  p.clips.splice(idx, 1, ...pieces);
+  for (const list of [p.telops, p.effects]) {
+    for (const it of list) {
+      const len = it.end - it.start;
+      it.start = map(it.start); it.end = map(it.end);
+      if (it.end - it.start < MIN_LEN) it.end = r3(it.start + Math.min(len, 0.5));
+    }
+  }
+  return { removed: r3(removed), pieces: pieces.length };
 }
 
 /* ---- 10_media.js ---- */
@@ -2122,11 +2307,21 @@ function applyCamera(ctx, p, cam) {
   ctx.translate(-W / 2, -H / 2);
 }
 
-function drawFit(ctx, v, W, H, fit) {
+/** 映像を画面に置く。clip.fit / zoom（拡大）/ panX・panY（-1〜1、はみ出した分のどこを見せるか） */
+function drawFit(ctx, v, W, H, clip, baseFilter) {
   if (!v.w || !v.h) return;
-  const s = fit === 'cover' ? Math.max(W / v.w, H / v.h) : Math.min(W / v.w, H / v.h);
+  const k = Math.min(W, H) / 1080;
+  if (clip.fit === 'blur') {
+    const bs = Math.max(W / v.w, H / v.h) * 1.08, bw = v.w * bs, bh = v.h * bs;
+    ctx.save();
+    ctx.filter = `${baseFilter || ''} blur(${Math.round(36 * k)}px) brightness(0.65)`.trim();
+    ctx.drawImage(v.el, (W - bw) / 2, (H - bh) / 2, bw, bh);
+    ctx.restore();
+  }
+  const s = (clip.fit === 'cover' ? Math.max(W / v.w, H / v.h) : Math.min(W / v.w, H / v.h)) * (clip.zoom || 1);
   const dw = v.w * s, dh = v.h * s;
-  ctx.drawImage(v.el, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  const x = (W - dw) / 2 * (1 + (clip.panX || 0)), y = (H - dh) / 2 * (1 + (clip.panY || 0));
+  ctx.drawImage(v.el, x, y, dw, dh);
 }
 
 function drawFrame(ctx, p, t, getVisual, scale, tmpCanvas, opts = {}) {
@@ -2145,7 +2340,7 @@ function drawFrame(ctx, p, t, getVisual, scale, tmpCanvas, opts = {}) {
     applyCamera(ctx, p, cam);
     const f = contentFilterAt(p, t);
     if (f) ctx.filter = f;
-    if (v && v.el) drawFit(ctx, v, W, H, L.clip.fit);
+    if (v && v.el) drawFit(ctx, v, W, H, L.clip, f);
     else if (v && v.missing) {
       ctx.fillStyle = '#26262c'; ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#ff8a8a'; ctx.font = `700 ${Math.round(Math.min(W, H) / 22)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -2160,7 +2355,7 @@ function drawFrame(ctx, p, t, getVisual, scale, tmpCanvas, opts = {}) {
   applyCamera(ctx, p, cam);
   for (const tl of p.telops) {
     if (t >= tl.start && t < tl.end) {
-      const b = drawTelop(ctx, p, tl, t);
+      const b = drawTelop(ctx, p, tl, t, undefined, cam);
       if (b && opts.collectBoxes) boxes.push(Object.assign({ id: tl.id }, b));
     }
   }
@@ -2535,6 +2730,76 @@ async function exportMp4(p, quality, job, onProgress) {
   }
 }
 
+/* ---- 14_checks.js ---- */
+/* 14_checks.js — ショート動画の確認（長さの目安・テロップがセーフゾーンからはみ出していないか）
+ *
+ * はみ出しは「実際に描いた範囲」（フチ・影・帯・吹き出しのしっぽ込み）で、登場・退場・動き・
+ * 手ブレなどのカメラの動きも含めて、表示中のコマを順に描いて確かめます。
+ */
+
+/** テロップを確かめる時刻。登場・退場の前後は1コマずつ、間は最大300か所 */
+function telopSampleTimes(tl, fps) {
+  const out = [], f = 1 / Math.max(1, fps), len = tl.end - tl.start;
+  const edge = Math.min(0.7, len / 2);
+  for (let t = tl.start; t < tl.start + edge; t += f) out.push(t);
+  const midLen = len - edge * 2;
+  if (midLen > 0) { const st = Math.max(0.1, midLen / 300); for (let t = tl.start + edge; t < tl.end - edge; t += st) out.push(t); }
+  for (let t = Math.max(tl.start, tl.end - edge); t < tl.end - 1e-4; t += f) out.push(t);
+  return out;
+}
+
+/** カメラの動き（手ブレ・ズームなど）をかけた後の外接範囲 */
+function cameraBounds(p, cam, b) {
+  const W = p.canvas.width, H = p.canvas.height;
+  const rad = (cam.rot || 0) * Math.PI / 180, cs = Math.cos(rad), sn = Math.sin(rad), k = cam.scale || 1;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) {
+    const ux = (x - W / 2) * k, uy = (y - H / 2) * k;
+    const X = W / 2 + cam.dx + ux * cs - uy * sn, Y = H / 2 + cam.dy + ux * sn + uy * cs;
+    x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y);
+  }
+  return { x0, y0, x1, y1 };
+}
+
+/**
+ * セーフゾーンからはみ出すテロップの一覧。ctx は測るための 2D コンテキスト（描いた絵は使いません）
+ * 戻り値: [{ id, text, t, px, side }]（px = いちばんはみ出したときの量、side = どちら側か）
+ */
+function safeZoneIssues(p, ctx) {
+  const sr = safeRect(p);
+  if (!sr) return [];
+  const W = p.canvas.width, H = p.canvas.height;
+  const R = { x0: sr[0] * W, y0: sr[1] * H, x1: sr[2] * W, y1: sr[3] * H };
+  const issues = [];
+  for (const tl of p.telops) {
+    let worst = null;
+    for (const t of telopSampleTimes(tl, p.canvas.fps)) {
+      ctx.save();
+      let b;
+      const cam = cameraAt(p, t);
+      try { b = drawTelop(ctx, p, tl, t, undefined, cam); } finally { ctx.restore(); }
+      if (!b) continue;
+      if (b.flowing) { worst = null; break; }      // 流れるコメントは画面を横切るのが前提なので対象外
+      const c = cameraBounds(p, cam, b);
+      const sides = { 左: R.x0 - c.x0, 右: c.x1 - R.x1, 上: R.y0 - c.y0, 下: c.y1 - R.y1 };
+      for (const [side, px] of Object.entries(sides)) {
+        if (px > 1 && (!worst || px > worst.px)) worst = { t, px, side };
+      }
+    }
+    if (worst) issues.push({ id: tl.id, text: tl.text.replace(/\n/g, ' '), t: r3(worst.t), px: Math.round(worst.px), side: worst.side });
+  }
+  return issues;
+}
+
+/** 長さについての一言（問題がなければ空文字） */
+function lengthNote(p) {
+  const d = projectDuration(p);
+  if (!isPortrait916(p)) return '';
+  if (d > 180) return `長さ ${fmtTime(d, 1)}：YouTube ショートの上限（3分）を超えています。`;
+  if (d > 60) return `長さ ${fmtTime(d, 1)}：60秒を超えています（TikTok・リールは投稿できますが、短いほど最後まで見られやすくなります）。`;
+  return '';
+}
+
 /* ---- 20_app.js ---- */
 /* ============================================================
    KIRIBARI — エディタ（ここから下はブラウザの画面）
@@ -2542,7 +2807,7 @@ async function exportMp4(p, quality, job, onProgress) {
    ============================================================ */
 
 const $ = id => document.getElementById(id);
-const S = { p: newProject(), sel: null, t: 0, zoom: 80, undo: [], redo: [], merge: null, snap: 'edges' };
+const S = { p: newProject(), sel: null, t: 0, zoom: 80, undo: [], redo: [], merge: null, snap: 'edges', showSafe: true, jet: { threshold: -38, minSilence: 0.35 } };
 const LS_KEY = 'kiribari:project';
 const getMedia = id => S.p.media.find(m => m.id === id);
 
@@ -2661,14 +2926,12 @@ function addMediaToTimeline(p, m, opt = {}) {
     p.audio.push(a);
     return a.id;
   }
-  const c = { id: nextId('c', p.clips), media: m.id, in: 0, out: r3(m.kind === 'image' ? IMAGE_DEFAULT : m.duration), volume: 1, fit: 'contain' };
+  // 画面と素材の縦横比が大きく違う（縦の画面に横の動画など）ときは、ぼかし背景で全体を見せる
+  const ra = m.width && m.height ? (m.width / m.height) / (p.canvas.width / p.canvas.height) : 1;
+  const fit = ra > 1.15 || ra < 1 / 1.15 ? 'blur' : 'cover';
+  const c = { id: nextId('c', p.clips), media: m.id, in: 0, out: r3(m.kind === 'image' ? IMAGE_DEFAULT : m.duration), volume: 1, fit, panX: 0, panY: 0, zoom: 1 };
   const idx = isNum(opt.index) ? clamp(opt.index, 0, p.clips.length) : p.clips.length;
   p.clips.splice(idx, 0, c);
-  if (p.clips.length === 1 && m.kind === 'video' && m.width && m.height && !opt.keepCanvas) {
-    // 最初の動画に画面の形を合わせる（縦長なら縦の画面に）
-    const portrait = m.height > m.width;
-    if (portrait && p.canvas.width > p.canvas.height) { p.canvas.width = 1080; p.canvas.height = 1920; }
-  }
   return c.id;
 }
 
@@ -2698,6 +2961,34 @@ async function detectBeatsFor(mediaId, quiet) {
   toast(`「${m.name}」BPM ${r.bpm.toFixed(1)} を検出しました${r.confidence < 0.3 ? '（自信は低め。拍の位置は手で直せます）' : ''}`, 'ok');
 }
 
+/** ジェットカット: 映像クリップの無音を切って詰める（1回の「元に戻す」で全部戻る） */
+async function jetCut(ids) {
+  if (!ids.length) return;
+  Player.pause();
+  toast('音を調べています…');
+  const plan = [];
+  for (const id of ids) {
+    const c = S.p.clips.find(x => x.id === id);
+    const m = c && getMedia(c.media);
+    if (!m || m.kind !== 'video' || isMissing(m)) continue;
+    const buf = await decodeMediaAudio(m.id, 22050);
+    if (!buf) { toast(`「${m.name}」は音声が読めないので飛ばしました`, 'warn'); continue; }
+    plan.push({ id, ranges: findSoundRanges(buf, c.in, c.out, S.jet) });
+  }
+  if (!plan.length) return;
+  let removed = 0, pieces = 0, emptied = 0;
+  commit(p => {
+    for (const { id, ranges } of plan) {
+      if (!ranges.length) { emptied++; continue; }
+      const r = applyJetCut(p, id, ranges);
+      removed += r.removed; pieces += r.pieces;
+    }
+  });
+  if (emptied) toast(`${emptied} 個のクリップは全部が無音と判定されたので、そのままにしました（「無音とみなす音」を弱めてください）`, 'warn');
+  if (removed > 0) toast(`無音を ${removed.toFixed(1)} 秒切りました（${pieces} 個に分けました）。長さ ${fmtTime(projectDuration(S.p))}`, 'ok');
+  else if (!emptied) toast('切る無音は見つかりませんでした');
+}
+
 /* ---------- テロップ・エフェクト・クリップの操作 ---------- */
 function addTelopAt(t, opts = {}) {
   const d = projectDuration(S.p);
@@ -2706,7 +2997,7 @@ function addTelopAt(t, opts = {}) {
   let id;
   commit(p => {
     const prev = S.sel && findItem(p, S.sel);
-    const style = opts.style || (prev && prev.kind === 'telop' ? prev.item.style : 'default');
+    const style = opts.style || (prev && prev.kind === 'telop' ? prev.item.style : (safeRect(p) ? 'short' : 'default'));
     const tl = { id: nextId('t', p.telops), start, end: Math.max(end, start + 0.5), text: opts.text || 'テキスト', style };
     p.telops.push(tl); id = tl.id;
   });
@@ -2870,6 +3161,7 @@ function drawPreview() {
   const d = projectDuration(p);
   const t = d > 0 ? Math.min(S.t, d - 1e-3) : 0;
   previewBoxes = drawFrame(ctx, p, t, previewVisual, sc, previewTmp, { collectBoxes: true });
+  if (S.showSafe) drawSafeOverlay(ctx, p, sc, previewBoxes);
   // 選んでいるもの（テロップ・範囲エフェクト）の枠
   const f = S.sel && findItem(p, S.sel);
   if (f && !Player.playing) {
@@ -2884,6 +3176,28 @@ function drawPreview() {
     }
     ctx.restore();
   }
+}
+/** セーフゾーンの確認枠（プレビューだけ。書き出しには描かない）
+ *  赤 = アプリの表示に隠れる所、水色 = テンプレートの境界、緑の破線 = 字幕を置く範囲。はみ出したテロップは赤枠 */
+function drawSafeOverlay(ctx, p, sc, boxes) {
+  const a = SAFE_AREAS[p.canvas.safeArea];
+  if (!a || !a.shape || !isPortrait916(p)) return;
+  const W = p.canvas.width, H = p.canvas.height;
+  const poly = pts => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)); ctx.closePath(); };
+  ctx.save(); ctx.setTransform(sc, 0, 0, sc, 0, 0);
+  ctx.beginPath(); ctx.rect(0, 0, W, H);
+  a.shape.forEach(([x, y], i) => i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)); ctx.closePath();
+  ctx.fillStyle = 'rgba(255,40,40,0.22)'; ctx.fill('evenodd');
+  poly(a.shape); ctx.lineWidth = 3 / sc; ctx.strokeStyle = 'rgba(60,220,255,0.9)'; ctx.stroke();
+  const [rx0, ry0, rx1, ry1] = a.rect;
+  ctx.setLineDash([10 / sc, 7 / sc]); ctx.lineWidth = 2 / sc; ctx.strokeStyle = 'rgba(80,255,120,0.9)';
+  ctx.strokeRect(rx0 * W, ry0 * H, (rx1 - rx0) * W, (ry1 - ry0) * H);
+  ctx.setLineDash([]); ctx.lineWidth = 4 / sc; ctx.strokeStyle = '#ff3030';
+  for (const b of boxes) {
+    if (b.flowing) continue;
+    if (b.x0 < rx0 * W - 1 || b.y0 < ry0 * H - 1 || b.x1 > rx1 * W + 1 || b.y1 > ry1 * H + 1) ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  }
+  ctx.restore();
 }
 function onMediaFrame() { if (!Player.playing) drawPreview(); }
 
@@ -3120,6 +3434,12 @@ function renderTimeline() {
   }
   const bpms = p.audio.map(a => getMedia(a.media)).filter(m => m && m.beats).map(m => Math.round(m.beats.bpm));
   $('bpmInfo').textContent = bpms.length ? `BGM ♩=${[...new Set(bpms)].join(' / ')}（緑=表拍・橙=裏拍）` : '';
+  // ショート動画の長さの目安（15秒・30秒・60秒・3分）
+  for (const L of SHORT_LIMITS) {
+    if (L.sec * z >= width) continue;
+    ruler.append(h('div', { class: 'lim' + (dur > L.sec ? ' over' : ''), style: `left:${L.sec * z}px`, title: `ショートの目安: ${L.label}` }, L.sec < 60 ? L.sec + '秒' : L.sec / 60 + '分'));
+    for (const lane of Object.values(lanes)) lane.append(h('div', { class: 'limline', style: `left:${L.sec * z}px` }));
+  }
   // 書き出し範囲の外
   for (const lane of Object.values(lanes)) if (dur > 0) lane.append(h('div', { class: 'beyond', style: `left:${dur * z}px;right:0` }));
 
@@ -3506,7 +3826,28 @@ function renderClipPanel(box, c) {
     box.append(row('', h('span', { class: 'muted' }, `元の長さ ${fmtTime(m ? m.duration : 0)}・使う長さ ${fmtTime(clipLength(c))}`)));
     box.append(row('音量', ...rangeBox(c.volume, 0, 2, 0.05, live('vol', (x, v) => { x.volume = v; }), v => Math.round(v * 100) + '%')));
   }
-  box.append(row('画面への合わせ方', selectBox([{ value: 'contain', label: '全体を表示（余白あり）' }, { value: 'cover', label: '画面を埋める（はみ出しを切る）' }], c.fit, v => editSel(x => { x.fit = v; }))));
+  box.append(h('h3', {}, '画面への合わせ方'));
+  box.append(row('合わせ方', selectBox(opts(FIT_MODES), c.fit, v => editSel(x => { x.fit = v; }))));
+  box.append(row('拡大', ...rangeBox(c.zoom || 1, 1, 4, 0.01, live('zoom', (x, v) => { x.zoom = r3(v); }), v => Math.round(v * 100) + '%')));
+  box.append(row('横の位置', ...rangeBox(c.panX || 0, -1, 1, 0.01, live('panX', (x, v) => { x.panX = r3(v); }), v => v === 0 ? '中央' : (v < 0 ? '左 ' : '右 ') + Math.round(Math.abs(v) * 100))));
+  box.append(row('縦の位置', ...rangeBox(c.panY || 0, -1, 1, 0.01, live('panY', (x, v) => { x.panY = r3(v); }), v => v === 0 ? '中央' : (v < 0 ? '上 ' : '下 ') + Math.round(Math.abs(v) * 100))));
+  box.append(h('div', { class: 'row-btns' },
+    h('button', { class: 'small', title: '縦の画面に横の動画を置くとき、人物を大きく見せる', onclick: () => editSel(x => { x.fit = 'cover'; x.zoom = 1; x.panX = 0; x.panY = 0; }) }, '縦に切り抜く'),
+    h('button', { class: 'small', onclick: () => editSel(x => { x.fit = 'blur'; x.zoom = 1; x.panX = 0; x.panY = 0; }) }, 'ぼかし背景'),
+    h('button', { class: 'small', onclick: () => editSel(x => { x.zoom = 1; x.panX = 0; x.panY = 0; }) }, '位置を戻す')));
+  if (m && m.kind === 'video') {
+    box.append(h('h3', {}, 'ジェットカット（無音を詰める）'));
+    box.append(h('p', { class: 'muted small' }, 'しゃべっていない所を自動で切って、テンポよく詰めます。テロップとエフェクトも一緒に前へ寄せます。'));
+    box.append(row('無音とみなす音', selectBox([
+      { value: '-48', label: 'とても小さい音だけ（切りすぎない）' }, { value: '-38', label: '小さい音（ふつう）' }, { value: '-30', label: 'やや小さい音（よく切る）' }, { value: '-24', label: '環境音も無音扱い（強め）' }],
+      String(S.jet.threshold), v => { S.jet.threshold = +v; })));
+    box.append(row('切る無音の長さ', selectBox([
+      { value: '0.2', label: '0.2秒以上（かなり詰める）' }, { value: '0.35', label: '0.35秒以上（ふつう）' }, { value: '0.6', label: '0.6秒以上（間を残す）' }, { value: '1', label: '1秒以上（長い間だけ）' }],
+      String(S.jet.minSilence), v => { S.jet.minSilence = +v; })));
+    box.append(h('div', { class: 'row-btns' },
+      h('button', { class: 'accent', onclick: () => jetCut([c.id]) }, '✂ このクリップを詰める'),
+      h('button', { class: 'small', onclick: () => jetCut(S.p.clips.filter(x => { const mm = getMedia(x.media); return mm && mm.kind === 'video'; }).map(x => x.id)) }, '全部の動画を詰める')));
+  }
   const i = S.p.clips.findIndex(x => x.id === c.id);
   box.append(h('div', { class: 'row-btns' },
     h('button', { class: 'small', disabled: i <= 0 || null, onclick: () => editSel((x, p) => { const k = p.clips.indexOf(x); p.clips.splice(k, 1); p.clips.splice(k - 1, 0, x); }) }, '◀ 前へ'),
@@ -3551,6 +3892,20 @@ function renderSettings(box) {
     h('input', { type: 'number', min: 16, max: 4096, step: 2, value: c.height, onchange: e => commit(pp => { pp.canvas.height = evenDim(e.target.value); }) })));
   box.append(row('フレーム', selectBox(FPS_CHOICES.map(f => ({ value: String(f), label: f + ' fps' })), String(c.fps), v => commit(pp => { pp.canvas.fps = +v; }))));
   box.append(row('背景色', h('input', { type: 'color', value: toHex(c.background), onchange: e => commit(pp => { pp.canvas.background = e.target.value; }) })));
+
+  box.append(h('h3', {}, 'ショート動画'));
+  box.append(row('セーフゾーン', selectBox(opts(SAFE_AREAS), c.safeArea, v => commit(pp => { pp.canvas.safeArea = v; }))));
+  if (c.safeArea !== 'none' && !isPortrait916(p)) box.append(h('p', { class: 'muted small' }, 'セーフゾーンは縦 9:16 の画面のときだけ使われます。'));
+  else if (c.safeArea !== 'none') box.append(h('p', { class: 'muted small' }, 'テロップは自動で緑の破線の内側に収まります。プレビューの「▣ 安全枠」で隠れる所を確認できます（書き出しには入りません）。端末やアプリの版で表示は変わるので目安です。'));
+  const d = projectDuration(p);
+  const lim = SHORT_LIMITS.find(x => d <= x.sec);
+  box.append(row('長さ', h('span', {}, fmtTime(d, 1)), h('span', { class: 'muted' }, lim ? `（${lim.label}以内）` : '（3分を超えています）')));
+  const ul = h('ul', { class: 'warn-list' });
+  box.append(h('div', { class: 'row-btns' },
+    h('button', { class: 'small', onclick: () => { const r = shortCheckList(ul, S.p); if (!r.note && !r.issues.length) toast('はみ出しているテロップはありません', 'ok'); } }, 'はみ出しを確認'),
+    h('button', { class: 'small', disabled: !p.clips.some(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }) || null,
+      onclick: () => jetCut(S.p.clips.filter(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }).map(x => x.id)) }, '✂ 全部の動画の無音を詰める')));
+  box.append(ul);
 
   box.append(h('h3', {}, 'テロップ'));
   box.append(h('div', { class: 'row-btns' },
@@ -3653,10 +4008,26 @@ function setupAiDialog() {
 
 /* ---------- 書き出し ---------- */
 let exportJob = null;
+/** ショートの確認結果を並べる。項目を押すとそのテロップを選んで、はみ出す時刻へ移動 */
+const measureCtx = (() => { let c = null; return () => (c || (c = document.createElement('canvas'))).getContext('2d'); })();
+function shortCheckList(ul, p, onPick) {
+  ul.innerHTML = '';
+  const note = lengthNote(p);
+  if (note) ul.append(h('li', {}, note));
+  const issues = safeZoneIssues(p, measureCtx());
+  for (const it of issues) {
+    ul.append(h('li', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); if (onPick) onPick(); select(it.id); Player.seek(it.t); } },
+      `${fmtTime(it.t, 1)}「${it.text.slice(0, 16)}${it.text.length > 16 ? '…' : ''}」が${it.side}に ${it.px}px はみ出し（アプリのボタンや説明文に隠れます）`)));
+  }
+  return { note, issues };
+}
+
 function setupExportDialog() {
   $('bExport').onclick = () => {
     const p = S.p, d = projectDuration(p);
     $('exInfo').textContent = `${p.canvas.width}×${p.canvas.height}・${p.canvas.fps}fps・長さ ${fmtTime(d)}`;
+    Player.pause();
+    shortCheckList($('exWarn'), p, () => $('dlgExport').close());
     $('exName').value = (p.title || 'video').replace(/[\\/:*?"<>|]+/g, '_') + '.mp4';
     $('exError').textContent = exportSupported() ? '' : 'このブラウザは書き出し（WebCodecs）に対応していません。Chrome か Edge の新しい版を使ってください。';
     $('exProgress').hidden = true;
@@ -3774,6 +4145,14 @@ async function boot() {
   $('bPrev').onclick = () => Player.step(-1);
   $('bNext').onclick = () => Player.step(1);
   $('bSplit').onclick = splitAtPlayhead;
+  S.showSafe = localStorage.getItem('kiribari:safe') !== '0';
+  $('bSafe').classList.toggle('on', S.showSafe);
+  $('bSafe').onclick = () => {
+    S.showSafe = !S.showSafe;
+    localStorage.setItem('kiribari:safe', S.showSafe ? '1' : '0');
+    $('bSafe').classList.toggle('on', S.showSafe);
+    drawPreview();
+  };
   $('bAddTelop').onclick = () => addTelopAt(S.t);
   $('bZoomIn').onclick = () => setZoom(S.zoom * 1.4);
   $('bZoomOut').onclick = () => setZoom(S.zoom / 1.4);

@@ -6,11 +6,12 @@ const path = require('path');
 const assert = require('assert');
 
 const root = path.join(__dirname, '..');
-const files = fs.readdirSync(path.join(root, 'src')).filter(f => /^(0\d|12)_.*\.js$/.test(f)).sort();
+const files = fs.readdirSync(path.join(root, 'src')).filter(f => /^(0\d|1[24])_.*\.js$/.test(f)).sort();
 const src = files.map(f => fs.readFileSync(path.join(root, 'src', f), 'utf8')).join('\n');
 const names = ['parseTime', 'fmtTime', 'newProject', 'normalizeProject', 'projectDuration', 'clipAtTime', 'layoutClips', 'STYLE_PRESETS', 'getStyle',
   'normalizeTelop', 'resolveTelop', 'EFFECTS', 'normalizeEffect', 'beatTimes', 'detectBeats', 'quantizeTelops', 'parseSubtitles', 'toSrt',
-  'buildAiPrompt', 'extractAiJson', 'applyAiReply', 'Mp4Muxer', 'cameraAt', 'nextId', 'ANIMATIONS', 'LOOPS', 'SHAPES', 'DECOS'];
+  'buildAiPrompt', 'extractAiJson', 'applyAiReply', 'Mp4Muxer', 'cameraAt', 'nextId', 'ANIMATIONS', 'LOOPS', 'SHAPES', 'DECOS',
+  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds'];
 const K = new Function(src + '\nreturn {' + names.join(',') + '};')();
 
 let n = 0;
@@ -128,6 +129,78 @@ test('カメラの動き（手ブレ・衝撃）は決まった値', () => {
   const a = K.cameraAt(p, 0.5), b = K.cameraAt(p, 0.5);
   assert.deepStrictEqual(a, b);
   assert.ok(a.dx !== 0 || a.dy !== 0);
+});
+
+test('縦 9:16 が既定で、セーフゾーンは縦のときだけ', () => {
+  const p = K.newProject();
+  assert.deepStrictEqual([p.canvas.width, p.canvas.height, p.canvas.safeArea], [1080, 1920, 'tiktok']);
+  assert.ok(K.safeRect(p));
+  const { project: q } = K.normalizeProject(sampleProject());
+  assert.strictEqual(q.canvas.safeArea, 'none', '横の古いプロジェクトはセーフゾーンなし');
+  assert.strictEqual(K.safeRect(q), null);
+  const { project: r } = K.normalizeProject({ canvas: { width: 1080, height: 1920 }, clips: [] });
+  assert.strictEqual(r.canvas.safeArea, 'tiktok');
+  r.canvas.width = 1080; r.canvas.height = 1080;
+  assert.strictEqual(K.safeRect(r), null, '正方形には使わない');
+  assert.ok('karaoke' in K.LOOPS && K.STYLE_PRESETS.karaoke && K.STYLE_PRESETS.short && K.STYLE_PRESETS.hook);
+});
+
+test('ジェットカット（無音を詰める）', () => {
+  // 0〜1秒 音あり、1〜2秒 無音、2〜3秒 音あり（1000Hz の作り物）
+  const sr = 1000, data = new Float32Array(3000);
+  for (let i = 0; i < 3000; i++) if (i < 1000 || i >= 2000) data[i] = (i % 2 ? 0.3 : -0.3);
+  const buf = { sampleRate: sr, length: 3000, numberOfChannels: 1, getChannelData: () => data };
+  const ranges = K.findSoundRanges(buf, 0, 3, { threshold: -38, minSilence: 0.35, pad: 0.08, minKeep: 0.15 });
+  assert.deepStrictEqual(ranges, [[0, 1.08], [1.92, 3]]);
+  assert.deepStrictEqual(K.findSoundRanges(buf, 0, 3, { minSilence: 1.5 }), [[0, 3]], '短い無音は切らない');
+  const { project: p } = K.normalizeProject({
+    canvas: { width: 1080, height: 1920 }, media: [{ id: 'm1', name: 'v.mp4', size: 1, kind: 'video', duration: 3 }],
+    clips: [{ id: 'c1', media: 'm1', in: 0, out: 3 }], telops: [{ start: 2.5, end: 2.9, text: 'あと' }, { start: 0.2, end: 0.8, text: 'まえ' }],
+  });
+  const r = K.applyJetCut(p, 'c1', ranges);
+  assert.strictEqual(r.pieces, 2);
+  assert.strictEqual(r.removed, 0.84);
+  assert.strictEqual(K.projectDuration(p), 2.16);
+  assert.deepStrictEqual(p.clips.map(c => [c.in, c.out]), [[0, 1.08], [1.92, 3]]);
+  assert.strictEqual(new Set(p.clips.map(c => c.id)).size, 2, 'id がかぶらない');
+  assert.deepStrictEqual([p.telops[0].start, p.telops[0].end], [1.66, 2.06], '後ろのテロップも前へ');
+  assert.deepStrictEqual([p.telops[1].start, p.telops[1].end], [0.2, 0.8]);
+});
+
+/** 計測だけする 2D コンテキストの代わり（文字幅 = 文字数 × 文字の大きさ） */
+function fakeCtx() {
+  const store = { font: '10px sans-serif' };
+  return new Proxy(store, {
+    get(t, k) {
+      if (k === 'measureText') return s => ({ width: Array.from(String(s)).length * parseFloat(/(\d+(?:\.\d+)?)px/.exec(t.font)[1]) });
+      if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop() {} });
+      if (k in t) return t[k];
+      return () => {};
+    },
+    set(t, k, v) { t[k] = v; return true; },
+  });
+}
+
+test('テロップは動き・手ブレ込みでセーフゾーンに収まる', () => {
+  const { project: p } = K.normalizeProject({
+    canvas: { width: 1080, height: 1920, fps: 30 },
+    telops: [
+      { start: 0, end: 2, text: 'ふつうの字幕です', style: 'short' },
+      { start: 0, end: 2, text: '右下に置いた長い字幕', style: 'short', position: 'bottom-right' },
+      { start: 0, end: 2, text: 'とても長い一行の字幕をそのまま入れてみるとどうなるか', style: 'karaoke' },
+      { start: 2, end: 4, text: '自由な位置', style: 'yellow', x: 0.97, y: 0.97, animIn: 'slide-left' },
+      { start: 2, end: 4, text: 'ドン！', style: 'word-pop', loop: 'tremble', rotate: 20 },
+      { start: 2, end: 4, text: '吹き出し', style: 'comment-reply', position: 'top-right' },
+    ],
+    effects: [{ type: 'shake', start: 2, end: 4, strength: 3 }, { type: 'impact', start: 2.5, end: 3, strength: 3 }, { type: 'zoom-in', start: 0, end: 2, strength: 3 }],
+  });
+  assert.deepStrictEqual(K.safeZoneIssues(p, fakeCtx()), []);
+  // はみ出しの判定そのもの（カメラの動きを足した外接範囲）
+  const c = K.cameraBounds(p, { dx: 10, dy: 0, rot: 0, scale: 2 }, { x0: 540, y0: 960, x1: 640, y1: 1060 });
+  assert.deepStrictEqual([c.x0, c.y0, c.x1, c.y1], [550, 960, 750, 1160]);
+  p.canvas.safeArea = 'none';
+  assert.deepStrictEqual(K.safeZoneIssues(p, fakeCtx()), []);
+  assert.strictEqual(K.lengthNote(p), '');
 });
 
 test('MP4 の組み立て（箱の構造）', () => {
