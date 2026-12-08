@@ -78,20 +78,18 @@ function setupAiDialog() {
 
 /* ---------- 書き出し ---------- */
 let exportJob = null;
-/** ショートの確認結果を並べる。項目を押すとそのテロップを選んで、はみ出す時刻へ移動 */
+/** 書き出し前の一言（長さ・ふつうは起きないはみ出し）。項目を押すとそのテロップを選んで、はみ出す時刻へ移動 */
 const measureCtx = (() => { let c = null; return () => (c || (c = document.createElement('canvas'))).getContext('2d'); })();
 function shortCheckList(ul, p, onPick) {
   ul.innerHTML = '';
   const note = lengthNote(p);
   if (note) ul.append(h('li', {}, note));
-  const hidden = hiddenTextIssues(p, measureCtx());
-  for (const n of [...deadZoneNotes(p), ...hidden]) ul.append(h('li', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); if (onPick) onPick(); select(n.id); Player.seek(n.t); } }, n.text)));
   const issues = safeZoneIssues(p, measureCtx());
   for (const it of issues) {
     ul.append(h('li', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); if (onPick) onPick(); select(it.id); Player.seek(it.t); } },
       `${fmtTime(it.t, 1)}「${it.text.slice(0, 16)}${it.text.length > 16 ? '…' : ''}」が${it.side}に ${it.px}px はみ出し（${it.zones && it.zones.length ? it.zones.map(k => ZONE_KINDS[k].label.split('：')[0]).join('・') : 'アプリのボタンや説明文に隠れます'}）`)));
   }
-  return { note, issues, more: deadZoneNotes(p).length + hidden.length };
+  return { note, issues };
 }
 
 function setupExportDialog() {

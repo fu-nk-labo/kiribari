@@ -80,7 +80,7 @@ async function boot() {
   $('bPrev').onclick = () => Player.step(-1);
   $('bNext').onclick = () => Player.step(1);
   $('bSplit').onclick = splitAtPlayhead;
-  S.showSafe = localStorage.getItem('kiribari:safe') !== '0';
+  S.showSafe = localStorage.getItem('kiribari:safe') === '1';   // 確認用の枠はふだん隠す（自動で避けるので）
   $('bSafe').classList.toggle('on', S.showSafe);
   $('bSafe').onclick = () => {
     S.showSafe = !S.showSafe;

@@ -6,12 +6,12 @@ const path = require('path');
 const assert = require('assert');
 
 const root = path.join(__dirname, '..');
-const files = fs.readdirSync(path.join(root, 'src')).filter(f => /^(0\d|1[24])_.*\.js$/.test(f)).sort();
+const files = fs.readdirSync(path.join(root, 'src')).filter(f => /^(0\d|1[124])_.*\.js$/.test(f)).sort();
 const src = files.map(f => fs.readFileSync(path.join(root, 'src', f), 'utf8')).join('\n');
 const names = ['parseTime', 'fmtTime', 'newProject', 'normalizeProject', 'projectDuration', 'clipAtTime', 'layoutClips', 'STYLE_PRESETS', 'getStyle',
   'normalizeTelop', 'resolveTelop', 'EFFECTS', 'normalizeEffect', 'beatTimes', 'detectBeats', 'quantizeTelops', 'parseSubtitles', 'toSrt',
   'buildAiPrompt', 'extractAiJson', 'applyAiReply', 'Mp4Muxer', 'cameraAt', 'nextId', 'ANIMATIONS', 'LOOPS', 'SHAPES', 'DECOS',
-  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds', 'SAFE_AREAS', 'ZONE_KINDS', 'zonesHit', 'wrapVertical', 'telopFilterAt', 'contentFilterAt', 'drawTelop', 'deadZoneNotes', 'hiddenTextIssues', 'keepRect', 'KEEP_AREAS'];
+  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds', 'SAFE_AREAS', 'ZONE_KINDS', 'zonesHit', 'wrapVertical', 'telopFilterAt', 'contentFilterAt', 'drawTelop', 'drawFrame', 'keepRect', 'KEEP_AREAS'];
 const K = new Function(src + '\nreturn {' + names.join(',') + '};')();
 
 let n = 0;
@@ -133,13 +133,14 @@ test('カメラの動き（手ブレ・衝撃）は決まった値', () => {
 
 test('縦 9:16 が既定で、セーフゾーンは縦のときだけ', () => {
   const p = K.newProject();
-  assert.deepStrictEqual([p.canvas.width, p.canvas.height, p.canvas.safeArea], [1080, 1920, 'tiktok']);
+  assert.deepStrictEqual([p.canvas.width, p.canvas.height, p.canvas.safeArea], [1080, 1920, 'both'], '既定はどちらのアプリでも隠れない範囲');
   assert.ok(K.safeRect(p));
   const { project: q } = K.normalizeProject(sampleProject());
   assert.strictEqual(q.canvas.safeArea, 'none', '横の古いプロジェクトはセーフゾーンなし');
   assert.strictEqual(K.safeRect(q), null);
   const { project: r } = K.normalizeProject({ canvas: { width: 1080, height: 1920 }, clips: [] });
-  assert.strictEqual(r.canvas.safeArea, 'tiktok');
+  assert.strictEqual(r.canvas.safeArea, 'both');
+  assert.strictEqual(K.normalizeProject({ canvas: { width: 1080, height: 1920, safeArea: 'tiktok' } }).project.canvas.safeArea, 'tiktok', '選んだものは残す');
   r.canvas.width = 1080; r.canvas.height = 1080;
   assert.strictEqual(K.safeRect(r), null, '正方形には使わない');
   assert.ok('karaoke' in K.LOOPS && K.STYLE_PRESETS.karaoke && K.STYLE_PRESETS.short && K.STYLE_PRESETS.hook);
@@ -265,16 +266,13 @@ test('挿絵・画像はデッドゾーンに置かない（飾りは別）', ()
   assert.ok(deco.free && deco.y0 < 373, '飾りは端に置ける: ' + JSON.stringify(deco));
   const big = K.drawTelop(fakeCtx(), p, p.telops[0], 1.5);
   assert.ok(big.x0 >= 80 - 0.5 && big.x1 <= 848 + 0.5 && big.y0 >= 405 - 0.5, '画面幅いっぱいの挿絵も縮めて収める: ' + JSON.stringify(big));
-  const notes = K.deadZoneNotes(p);
-  assert.deepStrictEqual(notes.map(n => n.id), ['c2'], '画面いっぱいの画像クリップだけ知らせる');
-  // 注釈が大事な挿絵の下に隠れる並び（注釈が先・挿絵が後）は知らせる。注釈を後ろに並べれば上に出る
+  // 字幕・注釈は並び順に関係なく挿絵の上に描く（挿絵の下に隠れない）
   const { project: q } = K.normalizeProject({
     canvas: { width: 1080, height: 1920 }, media: [{ id: 'm1', name: 'zu.png', size: 1, kind: 'image', width: 800, height: 450 }],
     telops: [{ id: 'n', start: 0, end: 3, text: '※注釈', style: 'note', position: 'center' }, { id: 'i', start: 0, end: 3, media: 'm1', imgW: 0.8, style: 'img' }],
   });
-  assert.deepStrictEqual(K.hiddenTextIssues(q, fakeCtx()).map(x => x.id), ['n']);
-  q.telops.reverse();
-  assert.deepStrictEqual(K.hiddenTextIssues(q, fakeCtx()), []);
+  const order = K.drawFrame(fakeCtx(), q, 1, () => null, 1, null, { collectBoxes: true }).map(b => b.id);
+  assert.deepStrictEqual(order, ['i', 'n']);
 });
 
 test('人物の挿絵は顔だけ内側（体は見切れてよい）', () => {

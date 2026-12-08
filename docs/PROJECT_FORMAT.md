@@ -8,7 +8,7 @@ KIRIBARI の編集内容はすべて1つの JSON で表せます。「保存」�
   "format": "kiribari-project",
   "version": 1,
   "title": "カレー動画",
-  "canvas": { "width": 1080, "height": 1920, "fps": 30, "background": "#000000", "safeArea": "tiktok" },
+  "canvas": { "width": 1080, "height": 1920, "fps": 30, "background": "#000000", "safeArea": "both" },
   "media":   [ { "id": "m1", "name": "a.mp4", "size": 1234567, "kind": "video", "duration": 12.5, "width": 1920, "height": 1080 },
                { "id": "m2", "name": "bgm.mp3", "size": 345678, "kind": "audio", "duration": 95.2, "beats": { "bpm": 128, "offset": 0.19 } } ],
   "clips":   [ { "id": "c1", "media": "m1", "in": 2.0, "out": 8.5, "volume": 1, "fit": "blur", "zoom": 1, "panX": 0, "panY": 0 } ],
@@ -28,7 +28,7 @@ KIRIBARI の編集内容はすべて1つの JSON で表せます。「保存」�
 | `width`, `height` | 出力の大きさ（偶数に丸める。16〜4096） |
 | `fps` | 1秒あたりのコマ数（1〜120） |
 | `background` | 映像がないところの色 |
-| `safeArea` | 縦 9:16 のとき、テロップをアプリの表示に隠れない範囲に自動で収める（1080×1920 での目安）。`tiktok`（既定）= 左84・上304・右808・下1536、`youtube` = YouTube ショート 左80・上405・右848・下1382、`both` = 両方に共通の 左84・上405・右808・下1382、`none` = 使わない。9:16 以外の画面では使われない |
+| `safeArea` | 縦 9:16 のとき、テロップをアプリの表示に隠れない範囲に自動で収める（1080×1920 での目安）。`both`（既定）= TikTok・YouTube ショートのどちらでも隠れない 左84・上405・右808・下1382、`tiktok` = 左84・上304・右808・下1536、`youtube` = YouTube ショート 左80・上405・右848・下1382、`none` = 使わない。9:16 以外の画面では使われない |
 
 ## media（素材）
 

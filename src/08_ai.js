@@ -42,7 +42,7 @@ function buildAiPrompt(p, request, opts = {}) {
   if (vertical) {
     L.push('- ショート動画のコツ: 最初の1〜2秒に、続きを見たくなる一言（"hook" / "hook-red" スタイル）を置く。話し言葉の字幕は "short" か "karaoke"（読む所に色が付く）、大事な一語は "word-pop"。');
     L.push('- 会話は縦書きの吹き出し（"tate-bubble" / "tate-bubble-black"）、オチや拒否は "stamp-red" と effects の "grayout"（同じ start）で前の場面を灰色に沈めると効果的。動画全体に出すタイトルは "header-title"（start 0、end は動画の長さ）。');
-    if (safeRect(p)) L.push('- 画面の上下と右側（いいね・コメントなどのボタン）はアプリの表示に隠れます。テロップは KIRIBARI が自動で安全な範囲に収めるので、"x" と "y" はなるべく使わず "position" で指定してください（"right" や "bottom-right" は避ける）。');
+    if (safeRect(p)) L.push('- 画面の端やアプリのボタンに隠れる所は KIRIBARI が自動で避けるので、気にしなくてかまいません。位置は "position" で大まかに決めるだけで十分です。');
   }
   L.push('');
   L.push('## telops の項目');
@@ -55,8 +55,8 @@ function buildAiPrompt(p, request, opts = {}) {
   L.push('- 見た目をその1枚だけ変えたいときは、下の「スタイルの項目」をテロップに直接書けます（例: "color": "#ff0000", "size": 90）');
   L.push('- 挿絵（画像を重ねる）: "media" に下の「画像素材」の id、"imgW" に幅（画面の幅に対する割合 0.05〜1）、"style" は "img" / "img-card" / "img-sticker" / "img-frame"。"text" は名前でよい');
   L.push('- "important": false は飾り（画面の端やボタンの下にかかってもよいもの）。図・注釈・商品・説明に必要な挿絵は省いて（＝大事なもの）');
-  L.push(`- "keep": 人物・キャラの挿絵で、必ず見せる部分。${listKeys(KEEP_AREAS)} または [左, 上, 右, 下]（画像の中の割合）。例: "keep": "face" なら顔だけは安全な範囲に置き、体は画面の端にかかって大きく見せられる。顔をボタンや画面の端に重ねない`);
-  if (safeRect(p)) L.push('- デッドゾーン（画面の端・上下・右のボタン列）に置いてはいけないもの: 字幕・タイトル・注釈・出典・数字・大事な挿絵や図。KIRIBARI が自動で安全な範囲に収めますが、場所に余裕がないと小さくなるので、1枚に詰め込みすぎないでください。背景・飾り・粒子の演出は端にかかってもかまいません');
+  L.push(`- "keep"（なくてよい）: 人物・キャラを大きく見せたいとき "face" にすると、顔だけ隠れない所に置き、体は画面の端にかかってよくなる。ほかに ${listKeys(KEEP_AREAS)}`);
+  if (safeRect(p)) L.push('- 1枚に詰め込みすぎると、隠れない範囲に収めるため小さくなります。長い文は分けてください');
   L.push('');
   L.push('## 使えるスタイル（"style" に書く名前）');
   L.push(aiStyleCatalog(p));

@@ -4,7 +4,7 @@
    ============================================================ */
 
 const $ = id => document.getElementById(id);
-const S = { p: newProject(), sel: null, t: 0, zoom: 80, undo: [], redo: [], merge: null, snap: 'edges', showSafe: true, jet: { threshold: -38, minSilence: 0.35 } };
+const S = { p: newProject(), sel: null, t: 0, zoom: 80, undo: [], redo: [], merge: null, snap: 'edges', showSafe: false, jet: { threshold: -38, minSilence: 0.35 } };
 const LS_KEY = 'kiribari:project';
 const getMedia = id => S.p.media.find(m => m.id === id);
 

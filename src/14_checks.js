@@ -67,49 +67,6 @@ function safeZoneIssues(p, ctx) {
   return issues;
 }
 
-/** 画面いっぱいに置いた画像クリップ（注釈・図・商品などが写っていると、端がアプリの表示に隠れる） */
-function deadZoneNotes(p) {
-  if (!safeRect(p)) return [];
-  const out = [];
-  for (const l of layoutClips(p)) {
-    const m = p.media.find(x => x.id === l.clip.media);
-    if (m && m.kind === 'image' && l.clip.fit !== 'safe') {
-      out.push({ id: l.clip.id, t: r3(l.start), text: `画像「${m.name}」（${fmtTime(l.start, 1)}〜）は画面いっぱいに置かれています。文字や大事な絵が写っていれば、合わせ方を「大事な画面」にしてください。` });
-    }
-  }
-  return out;
-}
-
-/**
- * 文字（字幕・注釈）が、後から描く大事な挿絵の下に隠れていないか。テロップは並び順に描くので、後ろのものが上に来る
- * 戻り値: [{ id, t, text }]
- */
-function hiddenTextIssues(p, ctx) {
-  const out = [];
-  const L = p.telops;
-  for (let i = 0; i < L.length; i++) {
-    const a = L[i];
-    if (a.media) continue;
-    for (let j = i + 1; j < L.length; j++) {
-      const b = L[j];
-      if (!b.media || b.important === false) continue;
-      const s = Math.max(a.start, b.start), e = Math.min(a.end, b.end);
-      if (e - s < 0.1) continue;
-      const t = s + Math.min(0.8, (e - s) / 2);
-      const draw = tl => { ctx.save(); try { return drawTelop(ctx, p, tl, t, undefined, cameraAt(p, t)); } finally { ctx.restore(); } };
-      const ba = draw(a), b0 = draw(b);
-      if (!ba || !b0) continue;
-      const bb = b0.vis || b0;   // 挿絵は見える範囲全体で比べる
-      const ix = Math.min(ba.x1, bb.x1) - Math.max(ba.x0, bb.x0), iy = Math.min(ba.y1, bb.y1) - Math.max(ba.y0, bb.y0);
-      if (ix > 0 && iy > 0 && ix * iy > 0.2 * (ba.x1 - ba.x0) * (ba.y1 - ba.y0)) {
-        out.push({ id: a.id, t: r3(t), text: `${fmtTime(t, 1)}「${a.text.replace(/\s+/g, ' ').slice(0, 14)}」が挿絵「${b.text.slice(0, 12)}」の下に隠れています（位置を変えるか、テロップを後ろに並べてください）` });
-        break;
-      }
-    }
-  }
-  return out;
-}
-
 /** 長さについての一言（問題がなければ空文字） */
 function lengthNote(p) {
   const d = projectDuration(p);

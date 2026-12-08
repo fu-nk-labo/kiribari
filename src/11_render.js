@@ -69,7 +69,8 @@ function drawFrame(ctx, p, t, getVisual, scale, tmpCanvas, opts = {}) {
   const boxes = [];
   ctx.save();
   applyCamera(ctx, p, cam);
-  for (const tl of p.telops) {
+  // 挿絵を先に、文字を後に描く（字幕・注釈が挿絵の下に隠れないように）
+  for (const tl of [...p.telops.filter(x => x.media), ...p.telops.filter(x => !x.media)]) {
     if (t >= tl.start && t < tl.end) {
       const tf = telopFilterAt(p, t, tl);
       if (tf) { ctx.save(); ctx.filter = tf; }

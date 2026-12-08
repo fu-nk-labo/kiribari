@@ -93,8 +93,9 @@ function renderTelopPanel(box, t) {
     box.append(row('画像', h('span', {}, im ? im.name : '（素材がありません）')));
     box.append(row('名前', h('input', { type: 'text', value: t.text, oninput: e => editSel(x => { x.text = e.target.value || '挿絵'; }, 'text', true) })));
     box.append(row('大きさ', ...rangeBox(isNum(t.imgW) ? t.imgW : 0.5, 0.05, 1, 0.01, live('imgW', (x, v) => { x.imgW = r3(v); }), v => '画面の幅の ' + Math.round(v * 100) + '%')));
-    box.append(row('扱い', selectBox([
-      { value: 'important', label: '大事なもの（図・注釈・商品など）：セーフゾーンの中に収める' },
+    const adv = h('details', { class: 'more', open: t.important === false || t.keep ? true : null }, h('summary', {}, '端にかかってよいか（ふつうは変えなくてよい）'));
+    adv.append(row('扱い', selectBox([
+      { value: 'important', label: '大事なもの（図・注釈・商品など）：隠れない所に置く（ふつう）' },
       { value: 'deco', label: '飾り：画面の端やボタンの下にかかってもよい' }], t.important === false ? 'deco' : 'important',
       v => editSel(x => { if (v === 'deco') { x.important = false; delete x.keep; } else delete x.important; }))));
     if (t.important !== false) {
@@ -102,10 +103,11 @@ function renderTelopPanel(box, t) {
       const custom = Array.isArray(t.keep);
       const kopts = Object.entries(KEEP_AREAS).map(([value, a]) => ({ value, label: a.label }));
       if (custom) kopts.push({ value: 'custom', label: `指定した範囲（${t.keep.map(v => Math.round(v * 100)).join(', ')}%）` });
-      box.append(row('大事な部分', selectBox(kopts, custom ? 'custom' : t.keep || 'all',
+      adv.append(row('大事な部分', selectBox(kopts, custom ? 'custom' : t.keep || 'all',
         v => editSel(x => { if (v === 'all') delete x.keep; else if (v !== 'custom') x.keep = v; }))));
-      box.append(h('p', { class: 'small' }, '人物やキャラの絵は「顔のあたり」にすると、顔だけは必ずセーフゾーンの中に置き、体は画面の端にかかって大きく見せられます（確認の枠では黄色の点線）。'));
+      adv.append(h('p', { class: 'small' }, '人物やキャラを大きく見せたいときは「顔のあたり」に。顔だけは隠れない所に置き、体は画面の端にかかってもよくなります。'));
     }
+    box.append(adv);
   } else {
     box.append(h('textarea', { rows: 3, placeholder: '文字（改行できます）', oninput: e => editSel(x => { x.text = e.target.value || ' '; }, 'text', true) }, t.text));
   }
@@ -281,22 +283,22 @@ function renderSettings(box) {
   box.append(row('背景色', h('input', { type: 'color', value: toHex(c.background), onchange: e => commit(pp => { pp.canvas.background = e.target.value; }) })));
 
   box.append(h('h3', {}, 'ショート動画'));
-  box.append(row('セーフゾーン', selectBox(opts(SAFE_AREAS), c.safeArea, v => commit(pp => { pp.canvas.safeArea = v; }))));
-  if (c.safeArea !== 'none' && !isPortrait916(p)) box.append(h('p', { class: 'muted small' }, 'セーフゾーンは縦 9:16 の画面のときだけ使われます。'));
+  // 画面の端・ボタンの下（デッドゾーン）は自動で避ける。使う人はふつう気にしなくてよいので、選ぶところは奥にしまう
+  const sz = h('details', { class: 'more' }, h('summary', {}, '画面の端・ボタンの下（自動で避けます）'));
+  sz.append(row('避ける範囲', selectBox(opts(SAFE_AREAS), c.safeArea, v => commit(pp => { pp.canvas.safeArea = v; }))));
+  if (c.safeArea !== 'none' && !isPortrait916(p)) sz.append(h('p', { class: 'muted small' }, '縦 9:16 の画面のときだけ使われます。'));
   else if (c.safeArea !== 'none' && SAFE_AREAS[c.safeArea].zones) {
     const used = [...new Set(SAFE_AREAS[c.safeArea].zones.map(z => z.kind))];
-    box.append(h('ul', { class: 'zone-legend' }, ...used.map(k => h('li', {}, h('i', { style: `background:${ZONE_KINDS[k].swatch}` }), ZONE_KINDS[k].label))));
+    sz.append(h('ul', { class: 'zone-legend' }, ...used.map(k => h('li', {}, h('i', { style: `background:${ZONE_KINDS[k].swatch}` }), ZONE_KINDS[k].label))));
   }
-  if (c.safeArea !== 'none' && isPortrait916(p)) box.append(h('p', { class: 'muted small' }, 'テロップは自動で緑の破線の内側に収まります。プレビューの「▣ 安全枠」で隠れる所を確認できます（書き出しには入りません）。端末やアプリの版で表示は変わるので目安です。'));
+  sz.append(h('p', { class: 'muted small' }, '字幕・注釈・挿絵は、アプリのボタンや説明文に隠れない所へ自動で置かれます。ふつうは変えなくてかまいません。プレビューの「▣ 安全枠」で隠れる所を見られます（書き出しには入りません）。'));
+  box.append(sz);
   const d = projectDuration(p);
   const lim = SHORT_LIMITS.find(x => d <= x.sec);
   box.append(row('長さ', h('span', {}, fmtTime(d, 1)), h('span', { class: 'muted' }, lim ? `（${lim.label}以内）` : '（3分を超えています）')));
-  const ul = h('ul', { class: 'warn-list' });
   box.append(h('div', { class: 'row-btns' },
-    h('button', { class: 'small', onclick: () => { const r = shortCheckList(ul, S.p); if (!r.note && !r.issues.length && !r.more) toast('デッドゾーンにかかっている文字・挿絵・画像はありません', 'ok'); } }, 'はみ出しを確認'),
     h('button', { class: 'small', disabled: !p.clips.some(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }) || null,
       onclick: () => jetCut(S.p.clips.filter(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }).map(x => x.id)) }, '✂ 全部の動画の無音を詰める')));
-  box.append(ul);
 
   box.append(h('h3', {}, 'テロップ'));
   box.append(h('div', { class: 'row-btns' },

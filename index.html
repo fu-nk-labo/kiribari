@@ -324,11 +324,11 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
         <li>動画・画像・BGM を左の「素材」かこの画面にドラッグ＆ドロップ（自動でタイムラインに並びます）。画面は縦 9:16 で、横の動画はぼかし背景付きで置かれます（映像クリップを選ぶと「縦に切り抜く」・拡大・位置を変えられます）。</li>
         <li>しゃべり動画は、映像クリップを選んで「✂ このクリップを詰める」で無音を自動カット（ジェットカット）。</li>
         <li>映像クリップの端をドラッグして長さを調整、真ん中をドラッグして順番を入れ替え。再生位置で <kbd>S</kbd> を押すと分割。</li>
-        <li><kbd>T</kbd> でテロップを追加。右のパネルで文字を入れ、約70種のスタイル（ショート・カラオケ・吹き出し・炎・キラキラ・ネオン…）から選ぶ。テロップは TikTok などのボタンに隠れない範囲（セーフゾーン）に自動で収まります。「▣ 安全枠」で隠れる所を確認できます（書き出しには入りません）。</li>
+        <li><kbd>T</kbd> でテロップを追加。右のパネルで文字を入れ、約70種のスタイル（ショート・カラオケ・吹き出し・炎・キラキラ・ネオン…）から選ぶ。画面の端やボタンの下（デッドゾーン）は気にしなくてかまいません。テロップは TikTok・YouTube ショートのボタンに隠れない所へ自動で収まります（見たいときだけ「▣ 安全枠」で表示。書き出しには入りません）。</li>
         <li>上の「エフェクト」から手ブレ・衝撃（カーン）・ブラー・モザイク・キラキラ・炎・集中線などを追加。モザイク/ブラーはプレビューをドラッグして範囲を指定。</li>
         <li>BGM を入れると拍（BPM）を自動で検出。吸着を「裏拍」にすると、テロップを裏拍にピタッと置けます。</li>
         <li>「✦ AIでテロップ」で、文字起こしや台本からテロップと演出を AI に作らせて読み込めます。</li>
-        <li>画像は素材の「挿絵」ボタンで重ねられます。図・注釈・商品など大事なものはデッドゾーン（画面の端・ボタンの下）に入らないよう自動で収まります（飾りにしたものだけ端に置けます）。</li>
+        <li>画像は素材の「挿絵」ボタンで重ねられます。挿絵も隠れない所へ自動で収まり、字幕はいつも挿絵の上に出ます。</li>
         <li>「MP4 書き出し」で完成（書き出し前に、はみ出し・隠れた注釈・長さを確認します）。プロジェクトは自動でこのブラウザに保存されます（「保存」で .json にも）。</li>
       </ol>
       <h3>キー操作</h3>
@@ -490,7 +490,7 @@ const CANVAS_PRESETS = [
  *  shape … 確認用の枠（テンプレートの境界）
  * tiktok  … 右下はいいね・コメントのボタン列。上の段だけは右へ広い
  * youtube … YouTube ショート。境界は 左48・上373・右880・下1414。その下の帯（〜1553）と右のボタン列（高く評価・コメント…）は避ける
- * both    … 両方に同じ動画を出すときの共通の範囲
+ * both    … 両方に同じ動画を出すときの共通の範囲。既定（使う人がデッドゾーンを気にしなくてよいように）
  * zones   … 避ける理由ごとの範囲 [左, 上, 右, 下]（1080×1920 の px）。確認用の枠をこの色分けで描く */
 const ZONE_KINDS = {
   title: { label: 'タイトルセーフの外：動画の再生時に見切れる（左右5%・上下3%前後）', color: 'rgba(200,0,0,0.45)', swatch: '#9a0000' },
@@ -499,6 +499,11 @@ const ZONE_KINDS = {
   caption: { label: 'キャプション干渉：プレビュー再生時に白い文字が乗る', color: 'rgba(225,225,225,0.45)', swatch: '#ebebeb' },
 };
 const SAFE_AREAS = {
+  both: {
+    label: 'おまかせ（TikTok・YouTube ショートのどちらでも隠れない範囲）',
+    rect: [84 / 1080, 405 / 1920, 808 / 1080, 1382 / 1920],
+    shape: [[51, 373], [880, 373], [880, 802], [843, 802], [843, 1414], [51, 1414]].map(([x, y]) => [x / 1080, y / 1920]),
+  },
   tiktok: {
     label: 'TikTok（目安）',
     rect: [84 / 1080, 304 / 1920, 808 / 1080, 1536 / 1920],
@@ -515,11 +520,6 @@ const SAFE_AREAS = {
       ['ui', 48, 151, 1033, 373], ['ui', 880, 373, 1033, 1758], ['ui', 48, 1553, 880, 1758],
       ['caption', 48, 1414, 880, 1553],
     ].map(([kind, x0, y0, x1, y1]) => ({ kind, r: [x0 / 1080, y0 / 1920, x1 / 1080, y1 / 1920] })),
-  },
-  both: {
-    label: 'TikTok と YouTube ショートの両方（共通の範囲）',
-    rect: [84 / 1080, 405 / 1920, 808 / 1080, 1382 / 1920],
-    shape: [[51, 373], [880, 373], [880, 802], [843, 802], [843, 1414], [51, 1414]].map(([x, y]) => [x / 1080, y / 1920]),
   },
   none: { label: '使わない（画面いっぱい）' },
 };
@@ -540,7 +540,7 @@ function newProject() {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
     title: '無題のプロジェクト',
-    canvas: { width: 1080, height: 1920, fps: 30, background: '#000000', safeArea: 'tiktok' },
+    canvas: { width: 1080, height: 1920, fps: 30, background: '#000000', safeArea: 'both' },
     media: [],
     clips: [],
     audio: [],
@@ -611,7 +611,7 @@ function normalizeProject(raw) {
   p.canvas.height = evenDim(num(c.height, 1920));
   p.canvas.fps = clamp(Math.round(num(c.fps, 30)), 1, 120);
   p.canvas.background = validColor(c.background) || '#000000';
-  p.canvas.safeArea = c.safeArea in SAFE_AREAS ? c.safeArea : (c.safeArea === undefined && isPortrait916(p) ? 'tiktok' : 'none');
+  p.canvas.safeArea = c.safeArea in SAFE_AREAS ? c.safeArea : (c.safeArea === undefined && isPortrait916(p) ? 'both' : 'none');
 
   if (raw.styles && typeof raw.styles === 'object') p.styles = normalizeStyles(raw.styles, w);
 
@@ -2084,7 +2084,7 @@ function buildAiPrompt(p, request, opts = {}) {
   if (vertical) {
     L.push('- ショート動画のコツ: 最初の1〜2秒に、続きを見たくなる一言（"hook" / "hook-red" スタイル）を置く。話し言葉の字幕は "short" か "karaoke"（読む所に色が付く）、大事な一語は "word-pop"。');
     L.push('- 会話は縦書きの吹き出し（"tate-bubble" / "tate-bubble-black"）、オチや拒否は "stamp-red" と effects の "grayout"（同じ start）で前の場面を灰色に沈めると効果的。動画全体に出すタイトルは "header-title"（start 0、end は動画の長さ）。');
-    if (safeRect(p)) L.push('- 画面の上下と右側（いいね・コメントなどのボタン）はアプリの表示に隠れます。テロップは KIRIBARI が自動で安全な範囲に収めるので、"x" と "y" はなるべく使わず "position" で指定してください（"right" や "bottom-right" は避ける）。');
+    if (safeRect(p)) L.push('- 画面の端やアプリのボタンに隠れる所は KIRIBARI が自動で避けるので、気にしなくてかまいません。位置は "position" で大まかに決めるだけで十分です。');
   }
   L.push('');
   L.push('## telops の項目');
@@ -2097,8 +2097,8 @@ function buildAiPrompt(p, request, opts = {}) {
   L.push('- 見た目をその1枚だけ変えたいときは、下の「スタイルの項目」をテロップに直接書けます（例: "color": "#ff0000", "size": 90）');
   L.push('- 挿絵（画像を重ねる）: "media" に下の「画像素材」の id、"imgW" に幅（画面の幅に対する割合 0.05〜1）、"style" は "img" / "img-card" / "img-sticker" / "img-frame"。"text" は名前でよい');
   L.push('- "important": false は飾り（画面の端やボタンの下にかかってもよいもの）。図・注釈・商品・説明に必要な挿絵は省いて（＝大事なもの）');
-  L.push(`- "keep": 人物・キャラの挿絵で、必ず見せる部分。${listKeys(KEEP_AREAS)} または [左, 上, 右, 下]（画像の中の割合）。例: "keep": "face" なら顔だけは安全な範囲に置き、体は画面の端にかかって大きく見せられる。顔をボタンや画面の端に重ねない`);
-  if (safeRect(p)) L.push('- デッドゾーン（画面の端・上下・右のボタン列）に置いてはいけないもの: 字幕・タイトル・注釈・出典・数字・大事な挿絵や図。KIRIBARI が自動で安全な範囲に収めますが、場所に余裕がないと小さくなるので、1枚に詰め込みすぎないでください。背景・飾り・粒子の演出は端にかかってもかまいません');
+  L.push(`- "keep"（なくてよい）: 人物・キャラを大きく見せたいとき "face" にすると、顔だけ隠れない所に置き、体は画面の端にかかってよくなる。ほかに ${listKeys(KEEP_AREAS)}`);
+  if (safeRect(p)) L.push('- 1枚に詰め込みすぎると、隠れない範囲に収めるため小さくなります。長い文は分けてください');
   L.push('');
   L.push('## 使えるスタイル（"style" に書く名前）');
   L.push(aiStyleCatalog(p));
@@ -2573,7 +2573,8 @@ function drawFrame(ctx, p, t, getVisual, scale, tmpCanvas, opts = {}) {
   const boxes = [];
   ctx.save();
   applyCamera(ctx, p, cam);
-  for (const tl of p.telops) {
+  // 挿絵を先に、文字を後に描く（字幕・注釈が挿絵の下に隠れないように）
+  for (const tl of [...p.telops.filter(x => x.media), ...p.telops.filter(x => !x.media)]) {
     if (t >= tl.start && t < tl.end) {
       const tf = telopFilterAt(p, t, tl);
       if (tf) { ctx.save(); ctx.filter = tf; }
@@ -3029,49 +3030,6 @@ function safeZoneIssues(p, ctx) {
   return issues;
 }
 
-/** 画面いっぱいに置いた画像クリップ（注釈・図・商品などが写っていると、端がアプリの表示に隠れる） */
-function deadZoneNotes(p) {
-  if (!safeRect(p)) return [];
-  const out = [];
-  for (const l of layoutClips(p)) {
-    const m = p.media.find(x => x.id === l.clip.media);
-    if (m && m.kind === 'image' && l.clip.fit !== 'safe') {
-      out.push({ id: l.clip.id, t: r3(l.start), text: `画像「${m.name}」（${fmtTime(l.start, 1)}〜）は画面いっぱいに置かれています。文字や大事な絵が写っていれば、合わせ方を「大事な画面」にしてください。` });
-    }
-  }
-  return out;
-}
-
-/**
- * 文字（字幕・注釈）が、後から描く大事な挿絵の下に隠れていないか。テロップは並び順に描くので、後ろのものが上に来る
- * 戻り値: [{ id, t, text }]
- */
-function hiddenTextIssues(p, ctx) {
-  const out = [];
-  const L = p.telops;
-  for (let i = 0; i < L.length; i++) {
-    const a = L[i];
-    if (a.media) continue;
-    for (let j = i + 1; j < L.length; j++) {
-      const b = L[j];
-      if (!b.media || b.important === false) continue;
-      const s = Math.max(a.start, b.start), e = Math.min(a.end, b.end);
-      if (e - s < 0.1) continue;
-      const t = s + Math.min(0.8, (e - s) / 2);
-      const draw = tl => { ctx.save(); try { return drawTelop(ctx, p, tl, t, undefined, cameraAt(p, t)); } finally { ctx.restore(); } };
-      const ba = draw(a), b0 = draw(b);
-      if (!ba || !b0) continue;
-      const bb = b0.vis || b0;   // 挿絵は見える範囲全体で比べる
-      const ix = Math.min(ba.x1, bb.x1) - Math.max(ba.x0, bb.x0), iy = Math.min(ba.y1, bb.y1) - Math.max(ba.y0, bb.y0);
-      if (ix > 0 && iy > 0 && ix * iy > 0.2 * (ba.x1 - ba.x0) * (ba.y1 - ba.y0)) {
-        out.push({ id: a.id, t: r3(t), text: `${fmtTime(t, 1)}「${a.text.replace(/\s+/g, ' ').slice(0, 14)}」が挿絵「${b.text.slice(0, 12)}」の下に隠れています（位置を変えるか、テロップを後ろに並べてください）` });
-        break;
-      }
-    }
-  }
-  return out;
-}
-
 /** 長さについての一言（問題がなければ空文字） */
 function lengthNote(p) {
   const d = projectDuration(p);
@@ -3088,7 +3046,7 @@ function lengthNote(p) {
    ============================================================ */
 
 const $ = id => document.getElementById(id);
-const S = { p: newProject(), sel: null, t: 0, zoom: 80, undo: [], redo: [], merge: null, snap: 'edges', showSafe: true, jet: { threshold: -38, minSilence: 0.35 } };
+const S = { p: newProject(), sel: null, t: 0, zoom: 80, undo: [], redo: [], merge: null, snap: 'edges', showSafe: false, jet: { threshold: -38, minSilence: 0.35 } };
 const LS_KEY = 'kiribari:project';
 const getMedia = id => S.p.media.find(m => m.id === id);
 
@@ -4044,8 +4002,9 @@ function renderTelopPanel(box, t) {
     box.append(row('画像', h('span', {}, im ? im.name : '（素材がありません）')));
     box.append(row('名前', h('input', { type: 'text', value: t.text, oninput: e => editSel(x => { x.text = e.target.value || '挿絵'; }, 'text', true) })));
     box.append(row('大きさ', ...rangeBox(isNum(t.imgW) ? t.imgW : 0.5, 0.05, 1, 0.01, live('imgW', (x, v) => { x.imgW = r3(v); }), v => '画面の幅の ' + Math.round(v * 100) + '%')));
-    box.append(row('扱い', selectBox([
-      { value: 'important', label: '大事なもの（図・注釈・商品など）：セーフゾーンの中に収める' },
+    const adv = h('details', { class: 'more', open: t.important === false || t.keep ? true : null }, h('summary', {}, '端にかかってよいか（ふつうは変えなくてよい）'));
+    adv.append(row('扱い', selectBox([
+      { value: 'important', label: '大事なもの（図・注釈・商品など）：隠れない所に置く（ふつう）' },
       { value: 'deco', label: '飾り：画面の端やボタンの下にかかってもよい' }], t.important === false ? 'deco' : 'important',
       v => editSel(x => { if (v === 'deco') { x.important = false; delete x.keep; } else delete x.important; }))));
     if (t.important !== false) {
@@ -4053,10 +4012,11 @@ function renderTelopPanel(box, t) {
       const custom = Array.isArray(t.keep);
       const kopts = Object.entries(KEEP_AREAS).map(([value, a]) => ({ value, label: a.label }));
       if (custom) kopts.push({ value: 'custom', label: `指定した範囲（${t.keep.map(v => Math.round(v * 100)).join(', ')}%）` });
-      box.append(row('大事な部分', selectBox(kopts, custom ? 'custom' : t.keep || 'all',
+      adv.append(row('大事な部分', selectBox(kopts, custom ? 'custom' : t.keep || 'all',
         v => editSel(x => { if (v === 'all') delete x.keep; else if (v !== 'custom') x.keep = v; }))));
-      box.append(h('p', { class: 'small' }, '人物やキャラの絵は「顔のあたり」にすると、顔だけは必ずセーフゾーンの中に置き、体は画面の端にかかって大きく見せられます（確認の枠では黄色の点線）。'));
+      adv.append(h('p', { class: 'small' }, '人物やキャラを大きく見せたいときは「顔のあたり」に。顔だけは隠れない所に置き、体は画面の端にかかってもよくなります。'));
     }
+    box.append(adv);
   } else {
     box.append(h('textarea', { rows: 3, placeholder: '文字（改行できます）', oninput: e => editSel(x => { x.text = e.target.value || ' '; }, 'text', true) }, t.text));
   }
@@ -4232,22 +4192,22 @@ function renderSettings(box) {
   box.append(row('背景色', h('input', { type: 'color', value: toHex(c.background), onchange: e => commit(pp => { pp.canvas.background = e.target.value; }) })));
 
   box.append(h('h3', {}, 'ショート動画'));
-  box.append(row('セーフゾーン', selectBox(opts(SAFE_AREAS), c.safeArea, v => commit(pp => { pp.canvas.safeArea = v; }))));
-  if (c.safeArea !== 'none' && !isPortrait916(p)) box.append(h('p', { class: 'muted small' }, 'セーフゾーンは縦 9:16 の画面のときだけ使われます。'));
+  // 画面の端・ボタンの下（デッドゾーン）は自動で避ける。使う人はふつう気にしなくてよいので、選ぶところは奥にしまう
+  const sz = h('details', { class: 'more' }, h('summary', {}, '画面の端・ボタンの下（自動で避けます）'));
+  sz.append(row('避ける範囲', selectBox(opts(SAFE_AREAS), c.safeArea, v => commit(pp => { pp.canvas.safeArea = v; }))));
+  if (c.safeArea !== 'none' && !isPortrait916(p)) sz.append(h('p', { class: 'muted small' }, '縦 9:16 の画面のときだけ使われます。'));
   else if (c.safeArea !== 'none' && SAFE_AREAS[c.safeArea].zones) {
     const used = [...new Set(SAFE_AREAS[c.safeArea].zones.map(z => z.kind))];
-    box.append(h('ul', { class: 'zone-legend' }, ...used.map(k => h('li', {}, h('i', { style: `background:${ZONE_KINDS[k].swatch}` }), ZONE_KINDS[k].label))));
+    sz.append(h('ul', { class: 'zone-legend' }, ...used.map(k => h('li', {}, h('i', { style: `background:${ZONE_KINDS[k].swatch}` }), ZONE_KINDS[k].label))));
   }
-  if (c.safeArea !== 'none' && isPortrait916(p)) box.append(h('p', { class: 'muted small' }, 'テロップは自動で緑の破線の内側に収まります。プレビューの「▣ 安全枠」で隠れる所を確認できます（書き出しには入りません）。端末やアプリの版で表示は変わるので目安です。'));
+  sz.append(h('p', { class: 'muted small' }, '字幕・注釈・挿絵は、アプリのボタンや説明文に隠れない所へ自動で置かれます。ふつうは変えなくてかまいません。プレビューの「▣ 安全枠」で隠れる所を見られます（書き出しには入りません）。'));
+  box.append(sz);
   const d = projectDuration(p);
   const lim = SHORT_LIMITS.find(x => d <= x.sec);
   box.append(row('長さ', h('span', {}, fmtTime(d, 1)), h('span', { class: 'muted' }, lim ? `（${lim.label}以内）` : '（3分を超えています）')));
-  const ul = h('ul', { class: 'warn-list' });
   box.append(h('div', { class: 'row-btns' },
-    h('button', { class: 'small', onclick: () => { const r = shortCheckList(ul, S.p); if (!r.note && !r.issues.length && !r.more) toast('デッドゾーンにかかっている文字・挿絵・画像はありません', 'ok'); } }, 'はみ出しを確認'),
     h('button', { class: 'small', disabled: !p.clips.some(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }) || null,
       onclick: () => jetCut(S.p.clips.filter(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }).map(x => x.id)) }, '✂ 全部の動画の無音を詰める')));
-  box.append(ul);
 
   box.append(h('h3', {}, 'テロップ'));
   box.append(h('div', { class: 'row-btns' },
@@ -4351,20 +4311,18 @@ function setupAiDialog() {
 
 /* ---------- 書き出し ---------- */
 let exportJob = null;
-/** ショートの確認結果を並べる。項目を押すとそのテロップを選んで、はみ出す時刻へ移動 */
+/** 書き出し前の一言（長さ・ふつうは起きないはみ出し）。項目を押すとそのテロップを選んで、はみ出す時刻へ移動 */
 const measureCtx = (() => { let c = null; return () => (c || (c = document.createElement('canvas'))).getContext('2d'); })();
 function shortCheckList(ul, p, onPick) {
   ul.innerHTML = '';
   const note = lengthNote(p);
   if (note) ul.append(h('li', {}, note));
-  const hidden = hiddenTextIssues(p, measureCtx());
-  for (const n of [...deadZoneNotes(p), ...hidden]) ul.append(h('li', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); if (onPick) onPick(); select(n.id); Player.seek(n.t); } }, n.text)));
   const issues = safeZoneIssues(p, measureCtx());
   for (const it of issues) {
     ul.append(h('li', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); if (onPick) onPick(); select(it.id); Player.seek(it.t); } },
       `${fmtTime(it.t, 1)}「${it.text.slice(0, 16)}${it.text.length > 16 ? '…' : ''}」が${it.side}に ${it.px}px はみ出し（${it.zones && it.zones.length ? it.zones.map(k => ZONE_KINDS[k].label.split('：')[0]).join('・') : 'アプリのボタンや説明文に隠れます'}）`)));
   }
-  return { note, issues, more: deadZoneNotes(p).length + hidden.length };
+  return { note, issues };
 }
 
 function setupExportDialog() {
@@ -4490,7 +4448,7 @@ async function boot() {
   $('bPrev').onclick = () => Player.step(-1);
   $('bNext').onclick = () => Player.step(1);
   $('bSplit').onclick = splitAtPlayhead;
-  S.showSafe = localStorage.getItem('kiribari:safe') !== '0';
+  S.showSafe = localStorage.getItem('kiribari:safe') === '1';   // 確認用の枠はふだん隠す（自動で避けるので）
   $('bSafe').classList.toggle('on', S.showSafe);
   $('bSafe').onclick = () => {
     S.showSafe = !S.showSafe;
