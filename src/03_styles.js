@@ -130,6 +130,12 @@ const STYLE_PRESETS = {
   'stamp-red': P('ショート', 'スタンプ・赤箱', { size: 150, weight: 900, color: '#111111', shape: 'box', fill: '#ff1010', border: '#111111', borderWidth: 10, radius: 0, padding: 24, rotate: 3, position: 'center', animIn: 'impact', animOut: 'none' }),
   'header-title': P('ショート', '固定タイトル', { keepColor: true, size: 58, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 10, shape: 'band', fill: '#000000', padding: 18, position: 'top', animIn: 'none', animOut: 'none' }),
   'step-num': P('ショート', '手順・番号', { size: 64, weight: 900, color: '#ffffff', shape: 'pill', fill: '#1a5cff', padding: 20, position: 'upper', animIn: 'slide-right' }),
+  note: P('ショート', '注釈（※）', { size: 36, weight: 700, color: '#ffffff', stroke: '#000000', strokeWidth: 7, position: 'bottom-left', animIn: 'fade' }),
+  // ── 挿絵（画像を重ねるとき。テロップの「media」に画像素材を指定） ──
+  img: P('挿絵', '挿絵', { shadow: 'rgba(0,0,0,0.45)', shadowBlur: 18, shadowY: 6, position: 'center', animIn: 'pop' }),
+  'img-card': P('挿絵', '挿絵・白い台紙', { shape: 'box', fill: '#ffffff', radius: 16, padding: 14, position: 'center', animIn: 'pop' }),
+  'img-sticker': P('挿絵', '挿絵・シール', { shape: 'box', fill: '#ffffff', radius: 28, padding: 10, rotate: -4, position: 'center', animIn: 'bounce', loop: 'float' }),
+  'img-frame': P('挿絵', '挿絵・黒枠', { border: '#111111', borderWidth: 8, position: 'center', animIn: 'zoom' }),
   // ── 基本 ──
   default: P('基本', '標準', { color: '#ffffff', stroke: '#000000', strokeWidth: 10 }),
   yellow: P('基本', '強調・黄', { size: 72, weight: 900, color: '#ffe500', stroke: '#000000', strokeWidth: 12 }),
@@ -262,7 +268,11 @@ function allStyleNames(p) {
 /** テロップ1枚を正しい形に直す。だめなら null */
 function normalizeTelop(raw, p, w, where) {
   if (!raw || typeof raw !== 'object') { w.push(`${where}: 形式が違うので飛ばしました`); return null; }
-  const text = raw.text == null ? '' : String(raw.text).replace(/\\n/g, '\n');
+  // 挿絵（画像を重ねる）: media に画像素材の id
+  const media = typeof raw.media === 'string' && p.media.some(m => m.id === raw.media && m.kind === 'image') ? raw.media : null;
+  if (raw.media != null && !media) w.push(`${where}: 画像素材 "${raw.media}" がないので文字のテロップとして読みました`);
+  let text = raw.text == null ? '' : String(raw.text).replace(/\\n/g, '\n');
+  if (!text.trim() && media) text = '挿絵';
   if (!text.trim()) { w.push(`${where}: 文字が空なので飛ばしました`); return null; }
   const start = parseTime(raw.start);
   let end = parseTime(raw.end);
@@ -281,6 +291,11 @@ function normalizeTelop(raw, p, w, where) {
   }
   if (isNum(num(raw.x, NaN)) && isNum(num(raw.y, NaN))) { t.x = r3(clamp(num(raw.x), -0.5, 1.5)); t.y = r3(clamp(num(raw.y), -0.5, 1.5)); }
   if (isNum(num(raw.animDuration, NaN))) t.animDuration = clamp(num(raw.animDuration), 0, 5);
+  if (media) {
+    t.media = media;
+    t.imgW = r3(clamp(num(raw.imgW, 0.5), 0.05, 1));
+    if (raw.important === false) t.important = false;   // 飾り（セーフゾーンの外に出してよい）
+  }
   Object.assign(t, cleanStyleProps(raw, w, where));
   delete t.label; delete t.cat; delete t.base;
   return t;

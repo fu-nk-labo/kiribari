@@ -11,7 +11,7 @@ const src = files.map(f => fs.readFileSync(path.join(root, 'src', f), 'utf8')).j
 const names = ['parseTime', 'fmtTime', 'newProject', 'normalizeProject', 'projectDuration', 'clipAtTime', 'layoutClips', 'STYLE_PRESETS', 'getStyle',
   'normalizeTelop', 'resolveTelop', 'EFFECTS', 'normalizeEffect', 'beatTimes', 'detectBeats', 'quantizeTelops', 'parseSubtitles', 'toSrt',
   'buildAiPrompt', 'extractAiJson', 'applyAiReply', 'Mp4Muxer', 'cameraAt', 'nextId', 'ANIMATIONS', 'LOOPS', 'SHAPES', 'DECOS',
-  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds', 'SAFE_AREAS', 'ZONE_KINDS', 'zonesHit', 'wrapVertical', 'telopFilterAt', 'contentFilterAt', 'drawTelop'];
+  'safeRect', 'isPortrait916', 'findSoundRanges', 'applyJetCut', 'safeZoneIssues', 'lengthNote', 'cameraBounds', 'SAFE_AREAS', 'ZONE_KINDS', 'zonesHit', 'wrapVertical', 'telopFilterAt', 'contentFilterAt', 'drawTelop', 'deadZoneNotes', 'hiddenTextIssues'];
 const K = new Function(src + '\nreturn {' + names.join(',') + '};')();
 
 let n = 0;
@@ -241,6 +241,40 @@ test('縦書きと、灰色に沈める演出', () => {
   assert.strictEqual(K.telopFilterAt(p, 0.5, p.telops[0]), '');
   p.telops[0].style = 'header-title';
   assert.strictEqual(K.telopFilterAt(p, 2, p.telops[0]), '', '固定タイトルは沈めない');
+});
+
+test('挿絵・画像はデッドゾーンに置かない（飾りは別）', () => {
+  const { project: p, warnings } = K.normalizeProject({
+    canvas: { width: 1080, height: 1920, fps: 30, safeArea: 'youtube' },
+    media: [{ id: 'm1', name: 'zu.png', size: 1, kind: 'image', width: 1600, height: 900 }, { id: 'm2', name: 'v.mp4', size: 1, kind: 'video', duration: 9, width: 1280, height: 720 }],
+    clips: [{ id: 'c1', media: 'm2', in: 0, out: 4, fit: 'blur' }, { id: 'c2', media: 'm1', in: 0, out: 3, fit: 'cover' }, { id: 'c3', media: 'm1', in: 0, out: 2, fit: 'safe' }],
+    telops: [
+      { start: 0, end: 3, media: 'm1', imgW: 1, style: 'img-sticker', position: 'top-right' },
+      { start: 0, end: 3, media: 'm1', imgW: 0.6, style: 'img', x: 0.95, y: 0.1, text: '大事な図' },
+      { start: 0, end: 3, media: 'm1', imgW: 0.4, style: 'img', x: 0.95, y: 0.05, important: false, text: '飾り' },
+      { start: 0, end: 3, media: 'nope', text: 'x' },
+      { start: 3, end: 6, text: '※個人の感想です', style: 'note' },
+    ],
+    effects: [{ type: 'shake', start: 0, end: 3, strength: 2 }],
+  });
+  assert.strictEqual(p.telops[0].text, '挿絵', '文字が空の挿絵には名前を付ける');
+  assert.strictEqual(p.telops[3].media, undefined);
+  assert.ok(warnings.some(x => x.includes('nope')));
+  assert.deepStrictEqual(K.safeZoneIssues(p, fakeCtx()), [], '大事な挿絵・注釈ははみ出さない');
+  const deco = K.drawTelop(fakeCtx(), p, p.telops[2], 1);
+  assert.ok(deco.free && deco.y0 < 373, '飾りは端に置ける: ' + JSON.stringify(deco));
+  const big = K.drawTelop(fakeCtx(), p, p.telops[0], 1.5);
+  assert.ok(big.x0 >= 80 - 0.5 && big.x1 <= 848 + 0.5 && big.y0 >= 405 - 0.5, '画面幅いっぱいの挿絵も縮めて収める: ' + JSON.stringify(big));
+  const notes = K.deadZoneNotes(p);
+  assert.deepStrictEqual(notes.map(n => n.id), ['c2'], '画面いっぱいの画像クリップだけ知らせる');
+  // 注釈が大事な挿絵の下に隠れる並び（注釈が先・挿絵が後）は知らせる。注釈を後ろに並べれば上に出る
+  const { project: q } = K.normalizeProject({
+    canvas: { width: 1080, height: 1920 }, media: [{ id: 'm1', name: 'zu.png', size: 1, kind: 'image', width: 800, height: 450 }],
+    telops: [{ id: 'n', start: 0, end: 3, text: '※注釈', style: 'note', position: 'center' }, { id: 'i', start: 0, end: 3, media: 'm1', imgW: 0.8, style: 'img' }],
+  });
+  assert.deepStrictEqual(K.hiddenTextIssues(q, fakeCtx()).map(x => x.id), ['n']);
+  q.telops.reverse();
+  assert.deepStrictEqual(K.hiddenTextIssues(q, fakeCtx()), []);
 });
 
 test('MP4 の組み立て（箱の構造）', () => {

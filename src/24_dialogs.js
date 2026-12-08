@@ -15,6 +15,7 @@ function renderMedia() {
       h('div', { class: 'btns' },
         miss ? h('button', { title: 'ファイルを選んでつなぎ直す', onclick: () => relink(m.id) }, '選ぶ')
           : h('button', { title: 'タイムラインに追加', onclick: () => { let id; commit(p => { id = addMediaToTimeline(p, m, { keepCanvas: true }); }); select(id); } }, '＋'),
+        m.kind === 'image' && !miss ? h('button', { title: '再生位置に挿絵として重ねる（セーフゾーンの中に置かれます）', onclick: () => addOverlayAt(S.t, m) }, '挿絵') : null,
         h('button', { title: '素材を削除', onclick: () => removeMedia(m.id) }, '✕')));
     list.append(item);
   }
@@ -83,12 +84,14 @@ function shortCheckList(ul, p, onPick) {
   ul.innerHTML = '';
   const note = lengthNote(p);
   if (note) ul.append(h('li', {}, note));
+  const hidden = hiddenTextIssues(p, measureCtx());
+  for (const n of [...deadZoneNotes(p), ...hidden]) ul.append(h('li', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); if (onPick) onPick(); select(n.id); Player.seek(n.t); } }, n.text)));
   const issues = safeZoneIssues(p, measureCtx());
   for (const it of issues) {
     ul.append(h('li', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); if (onPick) onPick(); select(it.id); Player.seek(it.t); } },
       `${fmtTime(it.t, 1)}「${it.text.slice(0, 16)}${it.text.length > 16 ? '…' : ''}」が${it.side}に ${it.px}px はみ出し（${it.zones && it.zones.length ? it.zones.map(k => ZONE_KINDS[k].label.split('：')[0]).join('・') : 'アプリのボタンや説明文に隠れます'}）`)));
   }
-  return { note, issues };
+  return { note, issues, more: deadZoneNotes(p).length + hidden.length };
 }
 
 function setupExportDialog() {

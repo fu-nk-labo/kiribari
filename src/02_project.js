@@ -130,6 +130,7 @@ const FIT_MODES = {
   contain: '全体を表示（黒い余白）',
   blur: '全体を表示＋ぼかし背景',
   cover: '画面を埋める（はみ出しを切る）',
+  safe: '大事な画面：セーフゾーンの中に全体を収める（周りはぼかし）',
 };
 
 const evenDim = v => clamp(Math.round(num(v, 1920) / 2) * 2, 16, 4096);

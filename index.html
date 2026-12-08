@@ -175,7 +175,7 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
 </head>
 <body>
 <header id="top">
-  <div class="brand"><b>KIRIBARI</b><span class="jp">切り貼り</span><span class="ver">v0.3.0</span></div>
+  <div class="brand"><b>KIRIBARI</b><span class="jp">切り貼り</span><span class="ver">v0.4.0</span></div>
   <input id="projTitle" class="title-input" spellcheck="false" title="プロジェクト名">
   <div class="acts">
     <button id="bNew" title="新しいプロジェクト">新規</button>
@@ -328,7 +328,8 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
         <li>上の「エフェクト」から手ブレ・衝撃（カーン）・ブラー・モザイク・キラキラ・炎・集中線などを追加。モザイク/ブラーはプレビューをドラッグして範囲を指定。</li>
         <li>BGM を入れると拍（BPM）を自動で検出。吸着を「裏拍」にすると、テロップを裏拍にピタッと置けます。</li>
         <li>「✦ AIでテロップ」で、文字起こしや台本からテロップと演出を AI に作らせて読み込めます。</li>
-        <li>「MP4 書き出し」で完成（書き出し前に、はみ出しと長さを確認します）。プロジェクトは自動でこのブラウザに保存されます（「保存」で .json にも）。</li>
+        <li>画像は素材の「挿絵」ボタンで重ねられます。図・注釈・商品など大事なものはデッドゾーン（画面の端・ボタンの下）に入らないよう自動で収まります（飾りにしたものだけ端に置けます）。</li>
+        <li>「MP4 書き出し」で完成（書き出し前に、はみ出し・隠れた注釈・長さを確認します）。プロジェクトは自動でこのブラウザに保存されます（「保存」で .json にも）。</li>
       </ol>
       <h3>キー操作</h3>
       <table>
@@ -351,7 +352,7 @@ progress { width: 100%; height: 10px; accent-color: var(--primary); }
 /* KIRIBARI 切り貼り — 01_util.js: どこからでも使う小さな関数 */
 
 const APP_NAME = 'KIRIBARI';
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.4.0';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const r3 = v => Math.round(v * 1000) / 1000;
@@ -593,6 +594,7 @@ const FIT_MODES = {
   contain: '全体を表示（黒い余白）',
   blur: '全体を表示＋ぼかし背景',
   cover: '画面を埋める（はみ出しを切る）',
+  safe: '大事な画面：セーフゾーンの中に全体を収める（周りはぼかし）',
 };
 
 const evenDim = v => clamp(Math.round(num(v, 1920) / 2) * 2, 16, 4096);
@@ -814,6 +816,12 @@ const STYLE_PRESETS = {
   'stamp-red': P('ショート', 'スタンプ・赤箱', { size: 150, weight: 900, color: '#111111', shape: 'box', fill: '#ff1010', border: '#111111', borderWidth: 10, radius: 0, padding: 24, rotate: 3, position: 'center', animIn: 'impact', animOut: 'none' }),
   'header-title': P('ショート', '固定タイトル', { keepColor: true, size: 58, weight: 900, color: '#ffffff', stroke: '#000000', strokeWidth: 10, shape: 'band', fill: '#000000', padding: 18, position: 'top', animIn: 'none', animOut: 'none' }),
   'step-num': P('ショート', '手順・番号', { size: 64, weight: 900, color: '#ffffff', shape: 'pill', fill: '#1a5cff', padding: 20, position: 'upper', animIn: 'slide-right' }),
+  note: P('ショート', '注釈（※）', { size: 36, weight: 700, color: '#ffffff', stroke: '#000000', strokeWidth: 7, position: 'bottom-left', animIn: 'fade' }),
+  // ── 挿絵（画像を重ねるとき。テロップの「media」に画像素材を指定） ──
+  img: P('挿絵', '挿絵', { shadow: 'rgba(0,0,0,0.45)', shadowBlur: 18, shadowY: 6, position: 'center', animIn: 'pop' }),
+  'img-card': P('挿絵', '挿絵・白い台紙', { shape: 'box', fill: '#ffffff', radius: 16, padding: 14, position: 'center', animIn: 'pop' }),
+  'img-sticker': P('挿絵', '挿絵・シール', { shape: 'box', fill: '#ffffff', radius: 28, padding: 10, rotate: -4, position: 'center', animIn: 'bounce', loop: 'float' }),
+  'img-frame': P('挿絵', '挿絵・黒枠', { border: '#111111', borderWidth: 8, position: 'center', animIn: 'zoom' }),
   // ── 基本 ──
   default: P('基本', '標準', { color: '#ffffff', stroke: '#000000', strokeWidth: 10 }),
   yellow: P('基本', '強調・黄', { size: 72, weight: 900, color: '#ffe500', stroke: '#000000', strokeWidth: 12 }),
@@ -946,7 +954,11 @@ function allStyleNames(p) {
 /** テロップ1枚を正しい形に直す。だめなら null */
 function normalizeTelop(raw, p, w, where) {
   if (!raw || typeof raw !== 'object') { w.push(`${where}: 形式が違うので飛ばしました`); return null; }
-  const text = raw.text == null ? '' : String(raw.text).replace(/\\n/g, '\n');
+  // 挿絵（画像を重ねる）: media に画像素材の id
+  const media = typeof raw.media === 'string' && p.media.some(m => m.id === raw.media && m.kind === 'image') ? raw.media : null;
+  if (raw.media != null && !media) w.push(`${where}: 画像素材 "${raw.media}" がないので文字のテロップとして読みました`);
+  let text = raw.text == null ? '' : String(raw.text).replace(/\\n/g, '\n');
+  if (!text.trim() && media) text = '挿絵';
   if (!text.trim()) { w.push(`${where}: 文字が空なので飛ばしました`); return null; }
   const start = parseTime(raw.start);
   let end = parseTime(raw.end);
@@ -965,6 +977,11 @@ function normalizeTelop(raw, p, w, where) {
   }
   if (isNum(num(raw.x, NaN)) && isNum(num(raw.y, NaN))) { t.x = r3(clamp(num(raw.x), -0.5, 1.5)); t.y = r3(clamp(num(raw.y), -0.5, 1.5)); }
   if (isNum(num(raw.animDuration, NaN))) t.animDuration = clamp(num(raw.animDuration), 0, 5);
+  if (media) {
+    t.media = media;
+    t.imgW = r3(clamp(num(raw.imgW, 0.5), 0.05, 1));
+    if (raw.important === false) t.important = false;   // 飾り（セーフゾーンの外に出してよい）
+  }
   Object.assign(t, cleanStyleProps(raw, w, where));
   delete t.label; delete t.cat; delete t.base;
   return t;
@@ -1072,7 +1089,7 @@ function textFill(ctx, st, s, x0, y0, w, h) {
  * テロップを描く。ctx はプロジェクトの座標（幅 W × 高さ H）で描ける状態にしておく。
  * 戻り値: 描いた範囲（エディタで選択枠を出すため）
  */
-function drawTelop(ctx, p, telop, t, kOverride, cam) {
+function drawTelop(ctx, p, telop, t, kOverride, cam, imageFor) {
   const W = p.canvas.width, H = p.canvas.height, k = kOverride || Math.min(W, H) / 1080;
   const st = resolveTelop(p, telop);
   const s = telopMotion(telop, st, t);
@@ -1086,8 +1103,12 @@ function drawTelop(ctx, p, telop, t, kOverride, cam) {
   if ('letterSpacing' in ctx) ctx.letterSpacing = vert ? '0px' : (st.letterSpacing * k) + 'px';
   ctx.textBaseline = 'middle';
   const pad = st.shape === 'none' ? 0 : st.padding * k;
-  // セーフゾーン（縦動画で、アプリの表示に重ならない範囲）。あればその中に収める
-  const sr = safeRect(p);
+  // 挿絵（画像を重ねる）: telop.media に画像素材。important が false のもの（飾り）だけはセーフゾーンの外に出してよい
+  const isImg = !!telop.media;
+  const imgMedia = isImg ? p.media.find(m => m.id === telop.media) : null;
+  const guarded = !isImg || telop.important !== false;
+  // セーフゾーン（縦動画で、アプリの表示に重ならない範囲）。文字・注釈・大事な挿絵はその中に収める
+  const sr = guarded ? safeRect(p) : null;
   const A = sr ? { x0: sr[0] * W, y0: sr[1] * H, x1: sr[2] * W, y1: sr[3] * H } : { x0: 0, y0: 0, x1: W, y1: H };
   if (sr && cam && (cam.dx || cam.dy || cam.rot || cam.scale !== 1)) {
     // 手ブレ・ズームなどで画面ごと動くときも、動いた後にセーフゾーンへ収まるよう範囲を内側へ
@@ -1108,7 +1129,8 @@ function drawTelop(ctx, p, telop, t, kOverride, cam) {
   const lh = size * st.lineHeight;          // 横書き: 行の高さ ／ 縦書き: 列の幅
   const charH = size * 1.04 + st.letterSpacing * k;   // 縦書きの1文字の高さ
   let full;
-  if (vert) {
+  if (isImg) full = [];
+  else if (vert) {
     const maxH = ((sr ? (A.y1 - A.y0) : H * 0.9) - tailH) / spread[1] - pad * 2 - edge * 2;
     full = wrapVertical(telop.text, Math.max(1, Math.floor(maxH / charH)));
   } else {
@@ -1121,8 +1143,10 @@ function drawTelop(ctx, p, telop, t, kOverride, cam) {
     lines = lines.map(l => { const a = Array.from(l); const take = a.slice(0, Math.max(0, left)); left -= a.length; return take.join(''); });
   }
   const widths = vert ? full.map(() => lh) : full.map(l => ctx.measureText(l).width);
-  const bw = vert ? lh * full.length : Math.max(1, ...widths);
-  const bh = vert ? charH * Math.max(1, ...full.map(l => Array.from(l).length)) : lh * full.length;
+  // 挿絵の大きさ: 幅 = 画面の幅 × imgW、高さは画像の縦横比から
+  const imgRatio = imgMedia && imgMedia.width && imgMedia.height ? imgMedia.height / imgMedia.width : 1;
+  const bw = isImg ? W * (isNum(telop.imgW) ? telop.imgW : 0.5) : vert ? lh * full.length : Math.max(1, ...widths);
+  const bh = isImg ? bw * imgRatio : vert ? charH * Math.max(1, ...full.map(l => Array.from(l).length)) : lh * full.length;
 
   const pos = POSITIONS[st.position] || POSITIONS.bottom;
   const align = st.align || pos.align || 'center';
@@ -1174,6 +1198,15 @@ function drawTelop(ctx, p, telop, t, kOverride, cam) {
 
   if (s.wipe < 1) { ctx.beginPath(); ctx.rect(box.x - 200 * k, box.y - 400 * k, (box.w + 200 * k) * s.wipe + 200 * k, box.h + 800 * k); ctx.clip(); }
 
+  if (isImg) {
+    const v = imageFor ? imageFor(telop.media) : null;
+    ctx.save();
+    if (st.shadow && st.shadowBlur > 0) { ctx.shadowColor = st.shadow; ctx.shadowBlur = st.shadowBlur * k; ctx.shadowOffsetX = st.shadowX * k; ctx.shadowOffsetY = st.shadowY * k; }
+    if (v && v.el) ctx.drawImage(v.el, -bw / 2, -bh / 2, bw, bh);
+    else { ctx.fillStyle = 'rgba(120,120,130,0.6)'; ctx.fillRect(-bw / 2, -bh / 2, bw, bh); }
+    ctx.restore();
+    if (st.shape === 'none' && st.border && st.borderWidth) { ctx.lineWidth = st.borderWidth * k; ctx.strokeStyle = st.border; ctx.strokeRect(-bw / 2, -bh / 2, bw, bh); }
+  }
   // 横書き: 行の左端 ／ 縦書き: 列の中心（右の列から書く）
   const lineX = (i) => vert ? bw / 2 - lh * (i + 0.5) : align === 'left' ? -bw / 2 : align === 'right' ? bw / 2 - widths[i] : -widths[i] / 2;
   const T = (op, str, x, y) => vert ? drawVerticalRun(ctx, op, str, x, y, charH, size) : ctx[op](str, x, y);
@@ -1234,7 +1267,7 @@ function drawTelop(ctx, p, telop, t, kOverride, cam) {
   ctx.restore();
   const isBand = st.shape === 'band' && !flowing;
   return { cx, cy, w: box.w, h: box.h, x0: isBand ? Math.min(cx - E.ex, cx + band[0] * bsx) : cx - E.ex, y0: cy - E.ey - E.tt,
-    x1: isBand ? Math.max(cx + E.ex, cx + band[1] * bsx) : cx + E.ex, y1: cy + E.ey + E.tb, flowing };
+    x1: isBand ? Math.max(cx + E.ex, cx + band[1] * bsx) : cx + E.ex, y1: cy + E.ey + E.tb, flowing, free: !guarded };
 }
 
 /* ---------- 形（箱・帯・吹き出しなど） ---------- */
@@ -2001,6 +2034,9 @@ function buildAiPrompt(p, request, opts = {}) {
   L.push(`- "animIn" / "animOut": 登場・退場の動き。${listKeys(ANIMATIONS)}`);
   L.push(`- "loop": 表示中ずっと続く動き。${listKeys(LOOPS)}`);
   L.push('- 見た目をその1枚だけ変えたいときは、下の「スタイルの項目」をテロップに直接書けます（例: "color": "#ff0000", "size": 90）');
+  L.push('- 挿絵（画像を重ねる）: "media" に下の「画像素材」の id、"imgW" に幅（画面の幅に対する割合 0.05〜1）、"style" は "img" / "img-card" / "img-sticker" / "img-frame"。"text" は名前でよい');
+  L.push('- "important": false は飾り（画面の端やボタンの下にかかってもよいもの）。図・注釈・商品・説明に必要な挿絵は省いて（＝大事なもの）');
+  if (safeRect(p)) L.push('- デッドゾーン（画面の端・上下・右のボタン列）に置いてはいけないもの: 字幕・タイトル・注釈・出典・数字・大事な挿絵や図。KIRIBARI が自動で安全な範囲に収めますが、場所に余裕がないと小さくなるので、1枚に詰め込みすぎないでください。背景・飾り・粒子の演出は端にかかってもかまいません');
   L.push('');
   L.push('## 使えるスタイル（"style" に書く名前）');
   L.push(aiStyleCatalog(p));
@@ -2033,6 +2069,8 @@ function buildAiPrompt(p, request, opts = {}) {
       L.push(`  - ${l.start.toFixed(2)}〜${l.end.toFixed(2)}秒: ${m ? (m.kind === 'image' ? '画像' : '動画') + '「' + m.name + '」' : '素材'}${m && m.kind === 'video' ? `（元の ${l.clip.in.toFixed(2)}〜${l.clip.out.toFixed(2)}秒）` : ''}`);
     }
   }
+  const imgs = p.media.filter(m => m.kind === 'image');
+  if (imgs.length) L.push('- 画像素材（挿絵に使える）: ' + imgs.map(m => `"${m.id}"=「${m.name}」${m.width ? `（${m.width}×${m.height}）` : ''}`).join('、'));
   for (const a of p.audio) {
     const m = p.media.find(x => x.id === a.media);
     L.push(`- 音声「${m ? m.name : a.media}」: ${a.start.toFixed(2)}〜${(a.start + clipLength(a)).toFixed(2)}秒${m && m.beats ? `、BPM ${m.beats.bpm}` : ''}`);
@@ -2417,9 +2455,20 @@ function applyCamera(ctx, p, cam) {
 }
 
 /** 映像を画面に置く。clip.fit / zoom（拡大）/ panX・panY（-1〜1、はみ出した分のどこを見せるか） */
-function drawFit(ctx, v, W, H, clip, baseFilter) {
+function drawFit(ctx, v, W, H, clip, baseFilter, sr) {
   if (!v.w || !v.h) return;
   const k = Math.min(W, H) / 1080;
+  if (clip.fit === 'safe') {
+    // 大事な画面: セーフゾーン（なければ画面）の中に全体を収め、周りはぼかした同じ映像で埋める
+    const A = sr ? { x: sr[0] * W, y: sr[1] * H, w: (sr[2] - sr[0]) * W, h: (sr[3] - sr[1]) * H } : { x: 0, y: 0, w: W, h: H };
+    ctx.save();
+    ctx.filter = `${baseFilter || ''} blur(${Math.round(36 * k)}px) brightness(0.6)`.trim();
+    drawFit(ctx, v, W, H, { fit: 'cover' }, baseFilter, null);
+    ctx.restore();
+    const s = Math.min(A.w / v.w, A.h / v.h);
+    ctx.drawImage(v.el, A.x + (A.w - v.w * s) / 2, A.y + (A.h - v.h * s) / 2, v.w * s, v.h * s);
+    return;
+  }
   if (clip.fit === 'blur') {
     const bs = Math.max(W / v.w, H / v.h) * 1.08, bw = v.w * bs, bh = v.h * bs;
     ctx.save();
@@ -2449,7 +2498,7 @@ function drawFrame(ctx, p, t, getVisual, scale, tmpCanvas, opts = {}) {
     applyCamera(ctx, p, cam);
     const f = contentFilterAt(p, t);
     if (f) ctx.filter = f;
-    if (v && v.el) drawFit(ctx, v, W, H, L.clip, f);
+    if (v && v.el) drawFit(ctx, v, W, H, L.clip, f, safeRect(p));
     else if (v && v.missing) {
       ctx.fillStyle = '#26262c'; ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#ff8a8a'; ctx.font = `700 ${Math.round(Math.min(W, H) / 22)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -2466,7 +2515,7 @@ function drawFrame(ctx, p, t, getVisual, scale, tmpCanvas, opts = {}) {
     if (t >= tl.start && t < tl.end) {
       const tf = telopFilterAt(p, t, tl);
       if (tf) { ctx.save(); ctx.filter = tf; }
-      const b = drawTelop(ctx, p, tl, t, undefined, cam);
+      const b = drawTelop(ctx, p, tl, t, undefined, cam, opts.imageFor);
       if (tf) ctx.restore();
       if (b && opts.collectBoxes) boxes.push(Object.assign({ id: tl.id }, b));
     }
@@ -2775,6 +2824,12 @@ async function exportMp4(p, quality, job, onProgress) {
     els.set(m.id, el);
     return el;
   };
+  // 挿絵の画像を先に読んでおく
+  const overlay = new Map();
+  for (const tl of p.telops) {
+    const m = tl.media && p.media.find(x => x.id === tl.media && x.kind === 'image');
+    if (m && MediaRT.get(m.id) && !overlay.has(m.id)) { const el = await getEl(m); overlay.set(m.id, { el, w: el.naturalWidth, h: el.naturalHeight }); }
+  }
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
@@ -2797,7 +2852,7 @@ async function exportMp4(p, quality, job, onProgress) {
           visual = { el, w: el.videoWidth, h: el.videoHeight };
         } else visual = { el, w: el.naturalWidth, h: el.naturalHeight };
       }
-      drawFrame(ctx, p, t, () => visual, 1, tmp);
+      drawFrame(ctx, p, t, () => visual, 1, tmp, { imageFor: id => overlay.get(id) || null });
       const frame = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
       venc.encode(frame, { keyFrame: i % gop === 0 });
       frame.close();
@@ -2900,7 +2955,7 @@ function safeZoneIssues(p, ctx) {
       const cam = cameraAt(p, t);
       try { b = drawTelop(ctx, p, tl, t, undefined, cam); } finally { ctx.restore(); }
       if (!b) continue;
-      if (b.flowing) { worst = null; break; }      // 流れるコメントは画面を横切るのが前提なので対象外
+      if (b.flowing || b.free) { worst = null; break; }   // 流れるコメントと、飾りにした挿絵は対象外
       const c = cameraBounds(p, cam, b);
       const sides = { 左: R.x0 - c.x0, 右: c.x1 - R.x1, 上: R.y0 - c.y0, 下: c.y1 - R.y1 };
       for (const [side, px] of Object.entries(sides)) {
@@ -2910,6 +2965,48 @@ function safeZoneIssues(p, ctx) {
     if (worst) issues.push({ id: tl.id, text: tl.text.replace(/\n/g, ' '), t: r3(worst.t), px: Math.round(worst.px), side: worst.side, zones: worst.zones });
   }
   return issues;
+}
+
+/** 画面いっぱいに置いた画像クリップ（注釈・図・商品などが写っていると、端がアプリの表示に隠れる） */
+function deadZoneNotes(p) {
+  if (!safeRect(p)) return [];
+  const out = [];
+  for (const l of layoutClips(p)) {
+    const m = p.media.find(x => x.id === l.clip.media);
+    if (m && m.kind === 'image' && l.clip.fit !== 'safe') {
+      out.push({ id: l.clip.id, t: r3(l.start), text: `画像「${m.name}」（${fmtTime(l.start, 1)}〜）は画面いっぱいに置かれています。文字や大事な絵が写っていれば、合わせ方を「大事な画面」にしてください。` });
+    }
+  }
+  return out;
+}
+
+/**
+ * 文字（字幕・注釈）が、後から描く大事な挿絵の下に隠れていないか。テロップは並び順に描くので、後ろのものが上に来る
+ * 戻り値: [{ id, t, text }]
+ */
+function hiddenTextIssues(p, ctx) {
+  const out = [];
+  const L = p.telops;
+  for (let i = 0; i < L.length; i++) {
+    const a = L[i];
+    if (a.media) continue;
+    for (let j = i + 1; j < L.length; j++) {
+      const b = L[j];
+      if (!b.media || b.important === false) continue;
+      const s = Math.max(a.start, b.start), e = Math.min(a.end, b.end);
+      if (e - s < 0.1) continue;
+      const t = s + Math.min(0.8, (e - s) / 2);
+      const draw = tl => { ctx.save(); try { return drawTelop(ctx, p, tl, t, undefined, cameraAt(p, t)); } finally { ctx.restore(); } };
+      const ba = draw(a), bb = draw(b);
+      if (!ba || !bb) continue;
+      const ix = Math.min(ba.x1, bb.x1) - Math.max(ba.x0, bb.x0), iy = Math.min(ba.y1, bb.y1) - Math.max(ba.y0, bb.y0);
+      if (ix > 0 && iy > 0 && ix * iy > 0.2 * (ba.x1 - ba.x0) * (ba.y1 - ba.y0)) {
+        out.push({ id: a.id, t: r3(t), text: `${fmtTime(t, 1)}「${a.text.replace(/\s+/g, ' ').slice(0, 14)}」が挿絵「${b.text.slice(0, 12)}」の下に隠れています（位置を変えるか、テロップを後ろに並べてください）` });
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 /** 長さについての一言（問題がなければ空文字） */
@@ -3049,7 +3146,8 @@ function addMediaToTimeline(p, m, opt = {}) {
   }
   // 画面と素材の縦横比が大きく違う（縦の画面に横の動画など）ときは、ぼかし背景で全体を見せる
   const ra = m.width && m.height ? (m.width / m.height) / (p.canvas.width / p.canvas.height) : 1;
-  const fit = ra > 1.15 || ra < 1 / 1.15 ? 'blur' : 'cover';
+  // 画像は注釈・図・商品などの情報が写っていることが多いので、セーフゾーンの中に全体を収める
+  const fit = m.kind === 'image' && safeRect(p) ? 'safe' : ra > 1.15 || ra < 1 / 1.15 ? 'blur' : 'cover';
   const c = { id: nextId('c', p.clips), media: m.id, in: 0, out: r3(m.kind === 'image' ? IMAGE_DEFAULT : m.duration), volume: 1, fit, panX: 0, panY: 0, zoom: 1 };
   const idx = isNum(opt.index) ? clamp(opt.index, 0, p.clips.length) : p.clips.length;
   p.clips.splice(idx, 0, c);
@@ -3059,12 +3157,13 @@ function addMediaToTimeline(p, m, opt = {}) {
 function removeMedia(id) {
   const m = getMedia(id);
   if (!m) return;
-  const used = S.p.clips.filter(c => c.media === id).length + S.p.audio.filter(a => a.media === id).length;
+  const used = S.p.clips.filter(c => c.media === id).length + S.p.audio.filter(a => a.media === id).length + S.p.telops.filter(t => t.media === id).length;
   if (used && !confirm(`「${m.name}」はタイムラインで ${used} か所使われています。素材ごと削除しますか？`)) return;
   commit(p => {
     p.media = p.media.filter(x => x.id !== id);
     p.clips = p.clips.filter(c => c.media !== id);
     p.audio = p.audio.filter(a => a.media !== id);
+    p.telops = p.telops.filter(t => t.media !== id);
   });
   if (!S.p.media.some(x => mediaKey(x) === mediaKey(m))) IDB.del(mediaKey(m));
   releaseRuntime(id);
@@ -3108,6 +3207,18 @@ async function jetCut(ids) {
   if (emptied) toast(`${emptied} 個のクリップは全部が無音と判定されたので、そのままにしました（「無音とみなす音」を弱めてください）`, 'warn');
   if (removed > 0) toast(`無音を ${removed.toFixed(1)} 秒切りました（${pieces} 個に分けました）。長さ ${fmtTime(projectDuration(S.p))}`, 'ok');
   else if (!emptied) toast('切る無音は見つかりませんでした');
+}
+
+/** 画像を挿絵として重ねる（テロップの列に置く）。大事なものとして扱い、セーフゾーンの中に収める */
+function addOverlayAt(t, m) {
+  const d = projectDuration(S.p);
+  const start = r3(clamp(t, 0, Math.max(0, d - 0.1)));
+  let id;
+  commit(p => {
+    const tl = { id: nextId('t', p.telops), start, end: r3(Math.max(start + 0.5, d > 0 ? Math.min(d, start + 3) : start + 3)), text: m.name.replace(/\.[^.]+$/, ''), style: 'img', media: m.id, imgW: 0.5 };
+    p.telops.push(tl); id = tl.id;
+  });
+  select(id);
 }
 
 /* ---------- テロップ・エフェクト・クリップの操作 ---------- */
@@ -3274,6 +3385,14 @@ const previewVisual = (clip, m) => {
   return null;
 };
 
+/** 挿絵の画像（読み込めていれば） */
+const previewImage = id => {
+  const m = getMedia(id);
+  if (!m || m.kind !== 'image' || isMissing(m)) return null;
+  const img = imageEl(id);
+  return img && img.complete && img.naturalWidth ? { el: img, w: img.naturalWidth, h: img.naturalHeight } : null;
+};
+
 function drawPreview() {
   const c = $('view'), p = S.p, sc = previewScale();
   const w = Math.round(p.canvas.width * sc), hh = Math.round(p.canvas.height * sc);
@@ -3281,7 +3400,7 @@ function drawPreview() {
   const ctx = c.getContext('2d');
   const d = projectDuration(p);
   const t = d > 0 ? Math.min(S.t, d - 1e-3) : 0;
-  previewBoxes = drawFrame(ctx, p, t, previewVisual, sc, previewTmp, { collectBoxes: true });
+  previewBoxes = drawFrame(ctx, p, t, previewVisual, sc, previewTmp, { collectBoxes: true, imageFor: previewImage });
   if (S.showSafe) drawSafeOverlay(ctx, p, sc, previewBoxes);
   // 選んでいるもの（テロップ・範囲エフェクト）の枠
   const f = S.sel && findItem(p, S.sel);
@@ -3320,7 +3439,7 @@ function drawSafeOverlay(ctx, p, sc, boxes) {
   ctx.strokeRect(rx0 * W, ry0 * H, (rx1 - rx0) * W, (ry1 - ry0) * H);
   ctx.setLineDash([]); ctx.lineWidth = 4 / sc; ctx.strokeStyle = '#ff3030';
   for (const b of boxes) {
-    if (b.flowing) continue;
+    if (b.flowing || b.free) continue;
     if (b.x0 < rx0 * W - 1 || b.y0 < ry0 * H - 1 || b.x1 > rx1 * W + 1 || b.y1 > ry1 * H + 1) ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
   }
   ctx.restore();
@@ -3530,7 +3649,7 @@ function renderTimeline() {
   const tr = assignRows(p.telops, x => x.start, x => x.end);
   for (const t of p.telops) {
     const st = getStyle(p, t.style);
-    lanes.telop.append(tlItem('telop', t.id, t.start * z, (t.end - t.start) * z, 4 + tr.of.get(t.id) * ROW_H, `${t.text.replace(/\n/g, ' ')}　[${st.label}]`));
+    lanes.telop.append(tlItem('telop', t.id, t.start * z, (t.end - t.start) * z, 4 + tr.of.get(t.id) * ROW_H, `${t.media ? '🖼 ' : ''}${t.text.replace(/\n/g, ' ')}　[${st.label}]`));
   }
   // エフェクト
   const er = assignRows(p.effects, x => x.start, x => x.end);
@@ -3654,7 +3773,8 @@ function setupTimeline() {
       const m = getMedia(id); if (!m) return;
       const t = timeAtX(e.clientX);
       const kind = lane.dataset.lane;
-      if (kind === 'audio') { if (m.kind === 'image') { toast('画像は音声トラックに置けません', 'warn'); return; } let nid; commit(p => { nid = addMediaToTimeline(p, m, { lane: 'audio', start: t }); }); select(nid); if (!m.beats) detectBeatsFor(m.id, true); }
+      if (kind === 'telop') { if (m.kind !== 'image') { toast('テロップの列には画像（挿絵）だけ置けます', 'warn'); return; } addOverlayAt(t, m); }
+      else if (kind === 'audio') { if (m.kind === 'image') { toast('画像は音声トラックに置けません', 'warn'); return; } let nid; commit(p => { nid = addMediaToTimeline(p, m, { lane: 'audio', start: t }); }); select(nid); if (!m.beats) detectBeatsFor(m.id, true); }
       else if (kind === 'video') {
         if (m.kind === 'audio') { toast('音声は「音声」レーンに置いてください', 'warn'); return; }
         const lay = layoutClips(S.p);
@@ -3850,8 +3970,19 @@ function timingRows(it) {
 /* ---------- テロップ ---------- */
 function renderTelopPanel(box, t) {
   const st = resolveTelop(S.p, t);
-  box.append(head('telop', 'テロップ', t.id));
-  box.append(h('textarea', { rows: 3, placeholder: '文字（改行できます）', oninput: e => editSel(x => { x.text = e.target.value || ' '; }, 'text', true) }, t.text));
+  const im = t.media ? getMedia(t.media) : null;
+  box.append(head('telop', t.media ? '挿絵' : 'テロップ', t.id));
+  if (t.media) {
+    box.append(row('画像', h('span', {}, im ? im.name : '（素材がありません）')));
+    box.append(row('名前', h('input', { type: 'text', value: t.text, oninput: e => editSel(x => { x.text = e.target.value || '挿絵'; }, 'text', true) })));
+    box.append(row('大きさ', ...rangeBox(isNum(t.imgW) ? t.imgW : 0.5, 0.05, 1, 0.01, live('imgW', (x, v) => { x.imgW = r3(v); }), v => '画面の幅の ' + Math.round(v * 100) + '%')));
+    box.append(row('扱い', selectBox([
+      { value: 'important', label: '大事なもの（図・注釈・商品など）：セーフゾーンの中に収める' },
+      { value: 'deco', label: '飾り：画面の端やボタンの下にかかってもよい' }], t.important === false ? 'deco' : 'important',
+      v => editSel(x => { if (v === 'deco') x.important = false; else delete x.important; }))));
+  } else {
+    box.append(h('textarea', { rows: 3, placeholder: '文字（改行できます）', oninput: e => editSel(x => { x.text = e.target.value || ' '; }, 'text', true) }, t.text));
+  }
   box.append(...timingRows(t));
 
   box.append(h('h3', {}, 'スタイル'));
@@ -3874,7 +4005,7 @@ function renderTelopPanel(box, t) {
 
   box.append(h('h3', {}, '位置と動き'));
   const posSel = selectBox([{ value: '', label: `スタイルのまま（${(POSITIONS[getStyle(S.p, t.style).position] || POSITIONS.bottom).label}）` }, ...opts(POSITIONS)], t.position || '', v => editSel(x => { if (v) x.position = v; else delete x.position; delete x.x; delete x.y; }));
-  box.append(row('書き方', selectBox([{ value: 'h', label: '横書き' }, { value: 'v', label: '縦書き（右の列から）' }], st.vertical ? 'v' : 'h',
+  if (!t.media) box.append(row('書き方', selectBox([{ value: 'h', label: '横書き' }, { value: 'v', label: '縦書き（右の列から）' }], st.vertical ? 'v' : 'h',
     v => editSel(x => { if ((v === 'v') === !!getStyle(S.p, x.style).vertical) delete x.vertical; else x.vertical = v === 'v'; }))));
   box.append(row('位置', posSel));
   if (isNum(t.x)) box.append(row('', h('span', { class: 'muted' }, `自由な位置（${t.x.toFixed(2)}, ${t.y.toFixed(2)}）`), h('button', { class: 'small', onclick: () => editSel(x => { delete x.x; delete x.y; }) }, '戻す')));
@@ -4036,7 +4167,7 @@ function renderSettings(box) {
   box.append(row('長さ', h('span', {}, fmtTime(d, 1)), h('span', { class: 'muted' }, lim ? `（${lim.label}以内）` : '（3分を超えています）')));
   const ul = h('ul', { class: 'warn-list' });
   box.append(h('div', { class: 'row-btns' },
-    h('button', { class: 'small', onclick: () => { const r = shortCheckList(ul, S.p); if (!r.note && !r.issues.length) toast('はみ出しているテロップはありません', 'ok'); } }, 'はみ出しを確認'),
+    h('button', { class: 'small', onclick: () => { const r = shortCheckList(ul, S.p); if (!r.note && !r.issues.length && !r.more) toast('デッドゾーンにかかっている文字・挿絵・画像はありません', 'ok'); } }, 'はみ出しを確認'),
     h('button', { class: 'small', disabled: !p.clips.some(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }) || null,
       onclick: () => jetCut(S.p.clips.filter(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }).map(x => x.id)) }, '✂ 全部の動画の無音を詰める')));
   box.append(ul);
@@ -4080,6 +4211,7 @@ function renderMedia() {
       h('div', { class: 'btns' },
         miss ? h('button', { title: 'ファイルを選んでつなぎ直す', onclick: () => relink(m.id) }, '選ぶ')
           : h('button', { title: 'タイムラインに追加', onclick: () => { let id; commit(p => { id = addMediaToTimeline(p, m, { keepCanvas: true }); }); select(id); } }, '＋'),
+        m.kind === 'image' && !miss ? h('button', { title: '再生位置に挿絵として重ねる（セーフゾーンの中に置かれます）', onclick: () => addOverlayAt(S.t, m) }, '挿絵') : null,
         h('button', { title: '素材を削除', onclick: () => removeMedia(m.id) }, '✕')));
     list.append(item);
   }
@@ -4148,12 +4280,14 @@ function shortCheckList(ul, p, onPick) {
   ul.innerHTML = '';
   const note = lengthNote(p);
   if (note) ul.append(h('li', {}, note));
+  const hidden = hiddenTextIssues(p, measureCtx());
+  for (const n of [...deadZoneNotes(p), ...hidden]) ul.append(h('li', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); if (onPick) onPick(); select(n.id); Player.seek(n.t); } }, n.text)));
   const issues = safeZoneIssues(p, measureCtx());
   for (const it of issues) {
     ul.append(h('li', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); if (onPick) onPick(); select(it.id); Player.seek(it.t); } },
       `${fmtTime(it.t, 1)}「${it.text.slice(0, 16)}${it.text.length > 16 ? '…' : ''}」が${it.side}に ${it.px}px はみ出し（${it.zones && it.zones.length ? it.zones.map(k => ZONE_KINDS[k].label.split('：')[0]).join('・') : 'アプリのボタンや説明文に隠れます'}）`)));
   }
-  return { note, issues };
+  return { note, issues, more: deadZoneNotes(p).length + hidden.length };
 }
 
 function setupExportDialog() {

@@ -87,8 +87,19 @@ function timingRows(it) {
 /* ---------- テロップ ---------- */
 function renderTelopPanel(box, t) {
   const st = resolveTelop(S.p, t);
-  box.append(head('telop', 'テロップ', t.id));
-  box.append(h('textarea', { rows: 3, placeholder: '文字（改行できます）', oninput: e => editSel(x => { x.text = e.target.value || ' '; }, 'text', true) }, t.text));
+  const im = t.media ? getMedia(t.media) : null;
+  box.append(head('telop', t.media ? '挿絵' : 'テロップ', t.id));
+  if (t.media) {
+    box.append(row('画像', h('span', {}, im ? im.name : '（素材がありません）')));
+    box.append(row('名前', h('input', { type: 'text', value: t.text, oninput: e => editSel(x => { x.text = e.target.value || '挿絵'; }, 'text', true) })));
+    box.append(row('大きさ', ...rangeBox(isNum(t.imgW) ? t.imgW : 0.5, 0.05, 1, 0.01, live('imgW', (x, v) => { x.imgW = r3(v); }), v => '画面の幅の ' + Math.round(v * 100) + '%')));
+    box.append(row('扱い', selectBox([
+      { value: 'important', label: '大事なもの（図・注釈・商品など）：セーフゾーンの中に収める' },
+      { value: 'deco', label: '飾り：画面の端やボタンの下にかかってもよい' }], t.important === false ? 'deco' : 'important',
+      v => editSel(x => { if (v === 'deco') x.important = false; else delete x.important; }))));
+  } else {
+    box.append(h('textarea', { rows: 3, placeholder: '文字（改行できます）', oninput: e => editSel(x => { x.text = e.target.value || ' '; }, 'text', true) }, t.text));
+  }
   box.append(...timingRows(t));
 
   box.append(h('h3', {}, 'スタイル'));
@@ -111,7 +122,7 @@ function renderTelopPanel(box, t) {
 
   box.append(h('h3', {}, '位置と動き'));
   const posSel = selectBox([{ value: '', label: `スタイルのまま（${(POSITIONS[getStyle(S.p, t.style).position] || POSITIONS.bottom).label}）` }, ...opts(POSITIONS)], t.position || '', v => editSel(x => { if (v) x.position = v; else delete x.position; delete x.x; delete x.y; }));
-  box.append(row('書き方', selectBox([{ value: 'h', label: '横書き' }, { value: 'v', label: '縦書き（右の列から）' }], st.vertical ? 'v' : 'h',
+  if (!t.media) box.append(row('書き方', selectBox([{ value: 'h', label: '横書き' }, { value: 'v', label: '縦書き（右の列から）' }], st.vertical ? 'v' : 'h',
     v => editSel(x => { if ((v === 'v') === !!getStyle(S.p, x.style).vertical) delete x.vertical; else x.vertical = v === 'v'; }))));
   box.append(row('位置', posSel));
   if (isNum(t.x)) box.append(row('', h('span', { class: 'muted' }, `自由な位置（${t.x.toFixed(2)}, ${t.y.toFixed(2)}）`), h('button', { class: 'small', onclick: () => editSel(x => { delete x.x; delete x.y; }) }, '戻す')));
@@ -273,7 +284,7 @@ function renderSettings(box) {
   box.append(row('長さ', h('span', {}, fmtTime(d, 1)), h('span', { class: 'muted' }, lim ? `（${lim.label}以内）` : '（3分を超えています）')));
   const ul = h('ul', { class: 'warn-list' });
   box.append(h('div', { class: 'row-btns' },
-    h('button', { class: 'small', onclick: () => { const r = shortCheckList(ul, S.p); if (!r.note && !r.issues.length) toast('はみ出しているテロップはありません', 'ok'); } }, 'はみ出しを確認'),
+    h('button', { class: 'small', onclick: () => { const r = shortCheckList(ul, S.p); if (!r.note && !r.issues.length && !r.more) toast('デッドゾーンにかかっている文字・挿絵・画像はありません', 'ok'); } }, 'はみ出しを確認'),
     h('button', { class: 'small', disabled: !p.clips.some(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }) || null,
       onclick: () => jetCut(S.p.clips.filter(x => { const m = getMedia(x.media); return m && m.kind === 'video'; }).map(x => x.id)) }, '✂ 全部の動画の無音を詰める')));
   box.append(ul);

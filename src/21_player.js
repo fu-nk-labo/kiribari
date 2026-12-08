@@ -16,6 +16,14 @@ const previewVisual = (clip, m) => {
   return null;
 };
 
+/** 挿絵の画像（読み込めていれば） */
+const previewImage = id => {
+  const m = getMedia(id);
+  if (!m || m.kind !== 'image' || isMissing(m)) return null;
+  const img = imageEl(id);
+  return img && img.complete && img.naturalWidth ? { el: img, w: img.naturalWidth, h: img.naturalHeight } : null;
+};
+
 function drawPreview() {
   const c = $('view'), p = S.p, sc = previewScale();
   const w = Math.round(p.canvas.width * sc), hh = Math.round(p.canvas.height * sc);
@@ -23,7 +31,7 @@ function drawPreview() {
   const ctx = c.getContext('2d');
   const d = projectDuration(p);
   const t = d > 0 ? Math.min(S.t, d - 1e-3) : 0;
-  previewBoxes = drawFrame(ctx, p, t, previewVisual, sc, previewTmp, { collectBoxes: true });
+  previewBoxes = drawFrame(ctx, p, t, previewVisual, sc, previewTmp, { collectBoxes: true, imageFor: previewImage });
   if (S.showSafe) drawSafeOverlay(ctx, p, sc, previewBoxes);
   // 選んでいるもの（テロップ・範囲エフェクト）の枠
   const f = S.sel && findItem(p, S.sel);
@@ -62,7 +70,7 @@ function drawSafeOverlay(ctx, p, sc, boxes) {
   ctx.strokeRect(rx0 * W, ry0 * H, (rx1 - rx0) * W, (ry1 - ry0) * H);
   ctx.setLineDash([]); ctx.lineWidth = 4 / sc; ctx.strokeStyle = '#ff3030';
   for (const b of boxes) {
-    if (b.flowing) continue;
+    if (b.flowing || b.free) continue;
     if (b.x0 < rx0 * W - 1 || b.y0 < ry0 * H - 1 || b.x1 > rx1 * W + 1 || b.y1 > ry1 * H + 1) ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
   }
   ctx.restore();

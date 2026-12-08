@@ -125,7 +125,8 @@ function addMediaToTimeline(p, m, opt = {}) {
   }
   // 画面と素材の縦横比が大きく違う（縦の画面に横の動画など）ときは、ぼかし背景で全体を見せる
   const ra = m.width && m.height ? (m.width / m.height) / (p.canvas.width / p.canvas.height) : 1;
-  const fit = ra > 1.15 || ra < 1 / 1.15 ? 'blur' : 'cover';
+  // 画像は注釈・図・商品などの情報が写っていることが多いので、セーフゾーンの中に全体を収める
+  const fit = m.kind === 'image' && safeRect(p) ? 'safe' : ra > 1.15 || ra < 1 / 1.15 ? 'blur' : 'cover';
   const c = { id: nextId('c', p.clips), media: m.id, in: 0, out: r3(m.kind === 'image' ? IMAGE_DEFAULT : m.duration), volume: 1, fit, panX: 0, panY: 0, zoom: 1 };
   const idx = isNum(opt.index) ? clamp(opt.index, 0, p.clips.length) : p.clips.length;
   p.clips.splice(idx, 0, c);
@@ -135,12 +136,13 @@ function addMediaToTimeline(p, m, opt = {}) {
 function removeMedia(id) {
   const m = getMedia(id);
   if (!m) return;
-  const used = S.p.clips.filter(c => c.media === id).length + S.p.audio.filter(a => a.media === id).length;
+  const used = S.p.clips.filter(c => c.media === id).length + S.p.audio.filter(a => a.media === id).length + S.p.telops.filter(t => t.media === id).length;
   if (used && !confirm(`「${m.name}」はタイムラインで ${used} か所使われています。素材ごと削除しますか？`)) return;
   commit(p => {
     p.media = p.media.filter(x => x.id !== id);
     p.clips = p.clips.filter(c => c.media !== id);
     p.audio = p.audio.filter(a => a.media !== id);
+    p.telops = p.telops.filter(t => t.media !== id);
   });
   if (!S.p.media.some(x => mediaKey(x) === mediaKey(m))) IDB.del(mediaKey(m));
   releaseRuntime(id);
@@ -184,6 +186,18 @@ async function jetCut(ids) {
   if (emptied) toast(`${emptied} 個のクリップは全部が無音と判定されたので、そのままにしました（「無音とみなす音」を弱めてください）`, 'warn');
   if (removed > 0) toast(`無音を ${removed.toFixed(1)} 秒切りました（${pieces} 個に分けました）。長さ ${fmtTime(projectDuration(S.p))}`, 'ok');
   else if (!emptied) toast('切る無音は見つかりませんでした');
+}
+
+/** 画像を挿絵として重ねる（テロップの列に置く）。大事なものとして扱い、セーフゾーンの中に収める */
+function addOverlayAt(t, m) {
+  const d = projectDuration(S.p);
+  const start = r3(clamp(t, 0, Math.max(0, d - 0.1)));
+  let id;
+  commit(p => {
+    const tl = { id: nextId('t', p.telops), start, end: r3(Math.max(start + 0.5, d > 0 ? Math.min(d, start + 3) : start + 3)), text: m.name.replace(/\.[^.]+$/, ''), style: 'img', media: m.id, imgW: 0.5 };
+    p.telops.push(tl); id = tl.id;
+  });
+  select(id);
 }
 
 /* ---------- テロップ・エフェクト・クリップの操作 ---------- */

@@ -136,6 +136,12 @@ async function exportMp4(p, quality, job, onProgress) {
     els.set(m.id, el);
     return el;
   };
+  // 挿絵の画像を先に読んでおく
+  const overlay = new Map();
+  for (const tl of p.telops) {
+    const m = tl.media && p.media.find(x => x.id === tl.media && x.kind === 'image');
+    if (m && MediaRT.get(m.id) && !overlay.has(m.id)) { const el = await getEl(m); overlay.set(m.id, { el, w: el.naturalWidth, h: el.naturalHeight }); }
+  }
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
@@ -158,7 +164,7 @@ async function exportMp4(p, quality, job, onProgress) {
           visual = { el, w: el.videoWidth, h: el.videoHeight };
         } else visual = { el, w: el.naturalWidth, h: el.naturalHeight };
       }
-      drawFrame(ctx, p, t, () => visual, 1, tmp);
+      drawFrame(ctx, p, t, () => visual, 1, tmp, { imageFor: id => overlay.get(id) || null });
       const frame = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
       venc.encode(frame, { keyFrame: i % gop === 0 });
       frame.close();

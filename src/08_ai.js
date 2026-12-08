@@ -53,6 +53,9 @@ function buildAiPrompt(p, request, opts = {}) {
   L.push(`- "animIn" / "animOut": 登場・退場の動き。${listKeys(ANIMATIONS)}`);
   L.push(`- "loop": 表示中ずっと続く動き。${listKeys(LOOPS)}`);
   L.push('- 見た目をその1枚だけ変えたいときは、下の「スタイルの項目」をテロップに直接書けます（例: "color": "#ff0000", "size": 90）');
+  L.push('- 挿絵（画像を重ねる）: "media" に下の「画像素材」の id、"imgW" に幅（画面の幅に対する割合 0.05〜1）、"style" は "img" / "img-card" / "img-sticker" / "img-frame"。"text" は名前でよい');
+  L.push('- "important": false は飾り（画面の端やボタンの下にかかってもよいもの）。図・注釈・商品・説明に必要な挿絵は省いて（＝大事なもの）');
+  if (safeRect(p)) L.push('- デッドゾーン（画面の端・上下・右のボタン列）に置いてはいけないもの: 字幕・タイトル・注釈・出典・数字・大事な挿絵や図。KIRIBARI が自動で安全な範囲に収めますが、場所に余裕がないと小さくなるので、1枚に詰め込みすぎないでください。背景・飾り・粒子の演出は端にかかってもかまいません');
   L.push('');
   L.push('## 使えるスタイル（"style" に書く名前）');
   L.push(aiStyleCatalog(p));
@@ -85,6 +88,8 @@ function buildAiPrompt(p, request, opts = {}) {
       L.push(`  - ${l.start.toFixed(2)}〜${l.end.toFixed(2)}秒: ${m ? (m.kind === 'image' ? '画像' : '動画') + '「' + m.name + '」' : '素材'}${m && m.kind === 'video' ? `（元の ${l.clip.in.toFixed(2)}〜${l.clip.out.toFixed(2)}秒）` : ''}`);
     }
   }
+  const imgs = p.media.filter(m => m.kind === 'image');
+  if (imgs.length) L.push('- 画像素材（挿絵に使える）: ' + imgs.map(m => `"${m.id}"=「${m.name}」${m.width ? `（${m.width}×${m.height}）` : ''}`).join('、'));
   for (const a of p.audio) {
     const m = p.media.find(x => x.id === a.media);
     L.push(`- 音声「${m ? m.name : a.media}」: ${a.start.toFixed(2)}〜${(a.start + clipLength(a)).toFixed(2)}秒${m && m.beats ? `、BPM ${m.beats.bpm}` : ''}`);

@@ -56,7 +56,7 @@ function renderTimeline() {
   const tr = assignRows(p.telops, x => x.start, x => x.end);
   for (const t of p.telops) {
     const st = getStyle(p, t.style);
-    lanes.telop.append(tlItem('telop', t.id, t.start * z, (t.end - t.start) * z, 4 + tr.of.get(t.id) * ROW_H, `${t.text.replace(/\n/g, ' ')}　[${st.label}]`));
+    lanes.telop.append(tlItem('telop', t.id, t.start * z, (t.end - t.start) * z, 4 + tr.of.get(t.id) * ROW_H, `${t.media ? '🖼 ' : ''}${t.text.replace(/\n/g, ' ')}　[${st.label}]`));
   }
   // エフェクト
   const er = assignRows(p.effects, x => x.start, x => x.end);
@@ -180,7 +180,8 @@ function setupTimeline() {
       const m = getMedia(id); if (!m) return;
       const t = timeAtX(e.clientX);
       const kind = lane.dataset.lane;
-      if (kind === 'audio') { if (m.kind === 'image') { toast('画像は音声トラックに置けません', 'warn'); return; } let nid; commit(p => { nid = addMediaToTimeline(p, m, { lane: 'audio', start: t }); }); select(nid); if (!m.beats) detectBeatsFor(m.id, true); }
+      if (kind === 'telop') { if (m.kind !== 'image') { toast('テロップの列には画像（挿絵）だけ置けます', 'warn'); return; } addOverlayAt(t, m); }
+      else if (kind === 'audio') { if (m.kind === 'image') { toast('画像は音声トラックに置けません', 'warn'); return; } let nid; commit(p => { nid = addMediaToTimeline(p, m, { lane: 'audio', start: t }); }); select(nid); if (!m.beats) detectBeatsFor(m.id, true); }
       else if (kind === 'video') {
         if (m.kind === 'audio') { toast('音声は「音声」レーンに置いてください', 'warn'); return; }
         const lay = layoutClips(S.p);

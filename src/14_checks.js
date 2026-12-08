@@ -55,7 +55,7 @@ function safeZoneIssues(p, ctx) {
       const cam = cameraAt(p, t);
       try { b = drawTelop(ctx, p, tl, t, undefined, cam); } finally { ctx.restore(); }
       if (!b) continue;
-      if (b.flowing) { worst = null; break; }      // 流れるコメントは画面を横切るのが前提なので対象外
+      if (b.flowing || b.free) { worst = null; break; }   // 流れるコメントと、飾りにした挿絵は対象外
       const c = cameraBounds(p, cam, b);
       const sides = { 左: R.x0 - c.x0, 右: c.x1 - R.x1, 上: R.y0 - c.y0, 下: c.y1 - R.y1 };
       for (const [side, px] of Object.entries(sides)) {
@@ -65,6 +65,48 @@ function safeZoneIssues(p, ctx) {
     if (worst) issues.push({ id: tl.id, text: tl.text.replace(/\n/g, ' '), t: r3(worst.t), px: Math.round(worst.px), side: worst.side, zones: worst.zones });
   }
   return issues;
+}
+
+/** 画面いっぱいに置いた画像クリップ（注釈・図・商品などが写っていると、端がアプリの表示に隠れる） */
+function deadZoneNotes(p) {
+  if (!safeRect(p)) return [];
+  const out = [];
+  for (const l of layoutClips(p)) {
+    const m = p.media.find(x => x.id === l.clip.media);
+    if (m && m.kind === 'image' && l.clip.fit !== 'safe') {
+      out.push({ id: l.clip.id, t: r3(l.start), text: `画像「${m.name}」（${fmtTime(l.start, 1)}〜）は画面いっぱいに置かれています。文字や大事な絵が写っていれば、合わせ方を「大事な画面」にしてください。` });
+    }
+  }
+  return out;
+}
+
+/**
+ * 文字（字幕・注釈）が、後から描く大事な挿絵の下に隠れていないか。テロップは並び順に描くので、後ろのものが上に来る
+ * 戻り値: [{ id, t, text }]
+ */
+function hiddenTextIssues(p, ctx) {
+  const out = [];
+  const L = p.telops;
+  for (let i = 0; i < L.length; i++) {
+    const a = L[i];
+    if (a.media) continue;
+    for (let j = i + 1; j < L.length; j++) {
+      const b = L[j];
+      if (!b.media || b.important === false) continue;
+      const s = Math.max(a.start, b.start), e = Math.min(a.end, b.end);
+      if (e - s < 0.1) continue;
+      const t = s + Math.min(0.8, (e - s) / 2);
+      const draw = tl => { ctx.save(); try { return drawTelop(ctx, p, tl, t, undefined, cameraAt(p, t)); } finally { ctx.restore(); } };
+      const ba = draw(a), bb = draw(b);
+      if (!ba || !bb) continue;
+      const ix = Math.min(ba.x1, bb.x1) - Math.max(ba.x0, bb.x0), iy = Math.min(ba.y1, bb.y1) - Math.max(ba.y0, bb.y0);
+      if (ix > 0 && iy > 0 && ix * iy > 0.2 * (ba.x1 - ba.x0) * (ba.y1 - ba.y0)) {
+        out.push({ id: a.id, t: r3(t), text: `${fmtTime(t, 1)}「${a.text.replace(/\s+/g, ' ').slice(0, 14)}」が挿絵「${b.text.slice(0, 12)}」の下に隠れています（位置を変えるか、テロップを後ろに並べてください）` });
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 /** 長さについての一言（問題がなければ空文字） */

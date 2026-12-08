@@ -92,7 +92,7 @@ function textFill(ctx, st, s, x0, y0, w, h) {
  * テロップを描く。ctx はプロジェクトの座標（幅 W × 高さ H）で描ける状態にしておく。
  * 戻り値: 描いた範囲（エディタで選択枠を出すため）
  */
-function drawTelop(ctx, p, telop, t, kOverride, cam) {
+function drawTelop(ctx, p, telop, t, kOverride, cam, imageFor) {
   const W = p.canvas.width, H = p.canvas.height, k = kOverride || Math.min(W, H) / 1080;
   const st = resolveTelop(p, telop);
   const s = telopMotion(telop, st, t);
@@ -106,8 +106,12 @@ function drawTelop(ctx, p, telop, t, kOverride, cam) {
   if ('letterSpacing' in ctx) ctx.letterSpacing = vert ? '0px' : (st.letterSpacing * k) + 'px';
   ctx.textBaseline = 'middle';
   const pad = st.shape === 'none' ? 0 : st.padding * k;
-  // セーフゾーン（縦動画で、アプリの表示に重ならない範囲）。あればその中に収める
-  const sr = safeRect(p);
+  // 挿絵（画像を重ねる）: telop.media に画像素材。important が false のもの（飾り）だけはセーフゾーンの外に出してよい
+  const isImg = !!telop.media;
+  const imgMedia = isImg ? p.media.find(m => m.id === telop.media) : null;
+  const guarded = !isImg || telop.important !== false;
+  // セーフゾーン（縦動画で、アプリの表示に重ならない範囲）。文字・注釈・大事な挿絵はその中に収める
+  const sr = guarded ? safeRect(p) : null;
   const A = sr ? { x0: sr[0] * W, y0: sr[1] * H, x1: sr[2] * W, y1: sr[3] * H } : { x0: 0, y0: 0, x1: W, y1: H };
   if (sr && cam && (cam.dx || cam.dy || cam.rot || cam.scale !== 1)) {
     // 手ブレ・ズームなどで画面ごと動くときも、動いた後にセーフゾーンへ収まるよう範囲を内側へ
@@ -128,7 +132,8 @@ function drawTelop(ctx, p, telop, t, kOverride, cam) {
   const lh = size * st.lineHeight;          // 横書き: 行の高さ ／ 縦書き: 列の幅
   const charH = size * 1.04 + st.letterSpacing * k;   // 縦書きの1文字の高さ
   let full;
-  if (vert) {
+  if (isImg) full = [];
+  else if (vert) {
     const maxH = ((sr ? (A.y1 - A.y0) : H * 0.9) - tailH) / spread[1] - pad * 2 - edge * 2;
     full = wrapVertical(telop.text, Math.max(1, Math.floor(maxH / charH)));
   } else {
@@ -141,8 +146,10 @@ function drawTelop(ctx, p, telop, t, kOverride, cam) {
     lines = lines.map(l => { const a = Array.from(l); const take = a.slice(0, Math.max(0, left)); left -= a.length; return take.join(''); });
   }
   const widths = vert ? full.map(() => lh) : full.map(l => ctx.measureText(l).width);
-  const bw = vert ? lh * full.length : Math.max(1, ...widths);
-  const bh = vert ? charH * Math.max(1, ...full.map(l => Array.from(l).length)) : lh * full.length;
+  // 挿絵の大きさ: 幅 = 画面の幅 × imgW、高さは画像の縦横比から
+  const imgRatio = imgMedia && imgMedia.width && imgMedia.height ? imgMedia.height / imgMedia.width : 1;
+  const bw = isImg ? W * (isNum(telop.imgW) ? telop.imgW : 0.5) : vert ? lh * full.length : Math.max(1, ...widths);
+  const bh = isImg ? bw * imgRatio : vert ? charH * Math.max(1, ...full.map(l => Array.from(l).length)) : lh * full.length;
 
   const pos = POSITIONS[st.position] || POSITIONS.bottom;
   const align = st.align || pos.align || 'center';
@@ -194,6 +201,15 @@ function drawTelop(ctx, p, telop, t, kOverride, cam) {
 
   if (s.wipe < 1) { ctx.beginPath(); ctx.rect(box.x - 200 * k, box.y - 400 * k, (box.w + 200 * k) * s.wipe + 200 * k, box.h + 800 * k); ctx.clip(); }
 
+  if (isImg) {
+    const v = imageFor ? imageFor(telop.media) : null;
+    ctx.save();
+    if (st.shadow && st.shadowBlur > 0) { ctx.shadowColor = st.shadow; ctx.shadowBlur = st.shadowBlur * k; ctx.shadowOffsetX = st.shadowX * k; ctx.shadowOffsetY = st.shadowY * k; }
+    if (v && v.el) ctx.drawImage(v.el, -bw / 2, -bh / 2, bw, bh);
+    else { ctx.fillStyle = 'rgba(120,120,130,0.6)'; ctx.fillRect(-bw / 2, -bh / 2, bw, bh); }
+    ctx.restore();
+    if (st.shape === 'none' && st.border && st.borderWidth) { ctx.lineWidth = st.borderWidth * k; ctx.strokeStyle = st.border; ctx.strokeRect(-bw / 2, -bh / 2, bw, bh); }
+  }
   // 横書き: 行の左端 ／ 縦書き: 列の中心（右の列から書く）
   const lineX = (i) => vert ? bw / 2 - lh * (i + 0.5) : align === 'left' ? -bw / 2 : align === 'right' ? bw / 2 - widths[i] : -widths[i] / 2;
   const T = (op, str, x, y) => vert ? drawVerticalRun(ctx, op, str, x, y, charH, size) : ctx[op](str, x, y);
@@ -254,7 +270,7 @@ function drawTelop(ctx, p, telop, t, kOverride, cam) {
   ctx.restore();
   const isBand = st.shape === 'band' && !flowing;
   return { cx, cy, w: box.w, h: box.h, x0: isBand ? Math.min(cx - E.ex, cx + band[0] * bsx) : cx - E.ex, y0: cy - E.ey - E.tt,
-    x1: isBand ? Math.max(cx + E.ex, cx + band[1] * bsx) : cx + E.ex, y1: cy + E.ey + E.tb, flowing };
+    x1: isBand ? Math.max(cx + E.ex, cx + band[1] * bsx) : cx + E.ex, y1: cy + E.ey + E.tb, flowing, free: !guarded };
 }
 
 /* ---------- 形（箱・帯・吹き出しなど） ---------- */
